@@ -165,7 +165,7 @@ function fakeApi(grant: boolean) {
   };
   return { api, calls };
 }
-const ON = { version: 1, reminders: true, interstitialMinGames: 0 };
+const ON = { version: 1, reminders: true };
 
 test("reminder: OFF by default - not offered, not available - until the remote switch says so, and never on web", () => {
   fresh(0);
@@ -252,4 +252,24 @@ test("reminder: Android manifest has no exact-alarm permission; the status-bar i
   const toast = readFileSync(new URL("../components/StreakCelebration.tsx", import.meta.url), "utf8");
   assert.match(toast, /`Tomorrow \+\$\{streakRewardFor\(c\.day \+ 1\)\} 🪙`/);
   void getSaveData;
+});
+
+test("reminder: permission revoked later in Android settings - nothing is scheduled, nothing prompts, the state is readable", async () => {
+  fresh(0);
+  _resetRetentionConfigForTests(ON);
+  const { api, calls } = fakeApi(true);
+  reminder._setReminderPluginForTests(api as never, "android");
+  await reminder.setReminderChoice("on", { currentStreak: 1, fromOffer: true });
+  assert.equal(calls.schedule.length, 1);
+  const requestsBefore = calls.request;
+  (api as { checkPermissions: () => Promise<{ display: string }> }).checkPermissions = async () => ({ display: "denied" });
+  await reminder.onStreakDayCompletedForReminder(2);
+  assert.equal(calls.schedule.length, 1, "no schedule without the permission");
+  assert.equal(calls.request, requestsBefore, "a counted day never prompts");
+  assert.equal(await reminder.reminderPermissionState(), "denied");
+  // Turning it off from Settings never prompts and cancels what is scheduled.
+  const cancels = calls.cancel;
+  assert.equal(await reminder.setReminderChoice("off", { currentStreak: 2, fromOffer: false }), "off");
+  assert.equal(calls.request, requestsBefore);
+  assert.ok(calls.cancel > cancels, "cancelled");
 });

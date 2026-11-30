@@ -1,6 +1,6 @@
 // 0.60.0 retention switches + measurement fields - Worker / shared-schema compatibility, with the real shipped code:
 //   R1  the config route: `retention` rides ONLY the v3 body, from its own KV key; legacy (0.55) and ?v=2 (0.56) bodies
-//       are byte-for-byte what they were; an absent / invalid key omits `retention` (= reminders OFF, no grace).
+//       are byte-for-byte what they were; an absent / invalid key omits `retention` (= reminders OFF).
 //   R2  the admin PUT: auth, strict validation, whole-object write.
 //   R3  analytics: the new optional fields on EXISTING events (no new event), their strict negatives, every pre-0.60
 //       shape still valid; AE slots: no new column, and each field lands where the shadow schema says.
@@ -31,7 +31,7 @@ const req = (path: string, init: RequestInit = {}, country = "DE") => {
   return r;
 };
 const STORED = { enabled: true, rolloutPercent: 80, gamesBetweenAds: 7, maxOpportunitiesPerSession: 2, blockedCountries: ["IR"] };
-const RETENTION = { version: 1, reminders: true, interstitialMinGames: 10 };
+const RETENTION = { version: 1, reminders: true };
 
 function setup() {
   const kv = new FakeKv();
@@ -70,17 +70,17 @@ test("R1: `retention` rides the v3 body only; legacy and ?v=2 bodies are unchang
   assert.deepEqual(parseInterstitialV3Body(body), parseInterstitialV3Body(JSON.parse(before.v3)));
 });
 
-test("R1: an absent or invalid retention value omits the key (= reminders OFF, no grace) and never breaks the base", async () => {
+test("R1: an absent or invalid retention value omits the key (= reminders OFF) and never breaks the base", async () => {
   const { kv, get } = setup();
-  for (const bad of ["not json", JSON.stringify({ ...RETENTION, extra: 1 }), JSON.stringify({ ...RETENTION, interstitialMinGames: 101 }), JSON.stringify({ ...RETENTION, interstitialMinGames: 2.5 }), JSON.stringify({ ...RETENTION, reminders: "yes" }), JSON.stringify({ ...RETENTION, version: 0 })]) {
+  for (const bad of ["not json", JSON.stringify({ ...RETENTION, extra: 1 }), JSON.stringify({ ...RETENTION, interstitialMinGames: 10 }), JSON.stringify({ ...RETENTION, reminders: "yes" }), JSON.stringify({ ...RETENTION, version: 0 })]) {
     kv.store.set(RETENTION_KV_KEY, bad);
     const body = JSON.parse((await get("?v=3")).text);
     assert.equal(body.retention, undefined, bad);
     assert.equal(body.rolloutPercent, 80);
   }
-  assert.equal(parseStoredRetentionConfig(JSON.stringify(RETENTION))?.interstitialMinGames, 10);
+  assert.equal(parseStoredRetentionConfig(JSON.stringify(RETENTION))?.reminders, true);
   assert.equal(parseClientRetentionConfig(undefined), null);
-  assert.equal(parseClientRetentionConfig({ version: 1, reminders: false, interstitialMinGames: 0 })?.reminders, false);
+  assert.equal(parseClientRetentionConfig({ version: 1, reminders: false })?.reminders, false);
 });
 
 // ================================================================ R2: admin PUT ====
@@ -88,7 +88,8 @@ test("R1: an absent or invalid retention value omits the key (= reminders OFF, n
 test("R2: PUT /api/config/ads/retention - admin only, strict, whole object", async () => {
   const { kv, put } = setup();
   assert.equal((await put(RETENTION, "wrong")).status, 401);
-  assert.equal((await put({ version: 1, reminders: true })).status, 400);
+  assert.equal((await put({ version: 1 })).status, 400);
+  assert.equal((await put({ ...RETENTION, interstitialMinGames: 10 })).status, 400, "no grace field in 0.60.0");
   assert.equal(kv.store.has(RETENTION_KV_KEY), false, "nothing written on a rejected PUT");
   const ok = await put(RETENTION);
   assert.equal(ok.status, 200);

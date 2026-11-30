@@ -623,7 +623,7 @@ export async function handleInterstitialConfigGet(request: Request, env: Env): P
     // touches the base or `experiments`, and an absent/invalid value omits the key (= Ink OFF). 0.57 clients
     // ignore unknown top-level keys (parseInterstitialV3Body), so they are unaffected.
     // `coin` (0.59.0+): the coin-offer flags, same pattern - own key, own validator, omitted when absent/invalid (= OFF).
-    // `retention` (0.60.0+): reminder switch + interstitial new-player grace, same pattern (absent/invalid = OFF).
+    // `retention` (0.60.0+): the streak-reminder switch, same pattern (absent/invalid = OFF).
     const [experiments, ink, coin, retention] = await Promise.all([
       readValidInterstitialExperiments(env),
       readValidInkTrialConfig(env),
@@ -674,7 +674,7 @@ async function readValidCoinOfferConfig(env: Env): Promise<CoinOfferConfig | nul
   }
 }
 
-/** Never throws and never 500s: a missing, unreadable or invalid retention config means reminders OFF and no grace (key omitted). */
+/** Never throws and never 500s: a missing, unreadable or invalid retention config means reminders OFF (key omitted). */
 async function readValidRetentionConfig(env: Env): Promise<RetentionConfig | null> {
   try {
     const raw = await env.CONTENT_KV.get(RETENTION_KV_KEY);
@@ -684,7 +684,7 @@ async function readValidRetentionConfig(env: Env): Promise<RetentionConfig | nul
   }
 }
 
-// The 0.60.0 retention switches: their OWN key, served only as the `retention` key of the v3 interstitial config
+// The 0.60.0 retention switch: its OWN key, served only as the `retention` key of the v3 interstitial config
 // response. A PUT replaces the whole object, validated strictly before anything is written (same admin gate).
 export async function handleRetentionConfigPut(request: Request, env: Env): Promise<Response> {
   if (!isContentAdminAuthorized(request, env)) return jsonNoStore({ error: "unauthorized" }, 401);
@@ -695,7 +695,7 @@ export async function handleRetentionConfigPut(request: Request, env: Env): Prom
     return jsonNoStore({ error: "invalid json" }, 400);
   }
   if (!isValidStoredRetentionConfig(parsed)) {
-    return jsonNoStore({ error: "body must be exactly { version: 1-1000000, reminders: boolean, interstitialMinGames: 0-100 }" }, 400);
+    return jsonNoStore({ error: "body must be exactly { version: 1-1000000, reminders: boolean }" }, 400);
   }
   await env.CONTENT_KV.put(RETENTION_KV_KEY, JSON.stringify(parsed));
   return jsonNoStore({ ok: true, retention: parsed });

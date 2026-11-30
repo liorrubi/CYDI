@@ -179,6 +179,21 @@ export async function setReminderChoice(choice: "on" | "off", ctx: { now?: numbe
   return "on";
 }
 
+/**
+ * Android's current notification permission for CYDI, read WITHOUT prompting (Settings shows a note when the player
+ * chose reminders but later blocked notifications in Android settings). "unavailable" off Android / without the plugin.
+ */
+export async function reminderPermissionState(): Promise<"granted" | "denied" | "prompt" | "unavailable"> {
+  const api = await plugin();
+  if (api === null) return "unavailable";
+  try {
+    const p = (await api.checkPermissions()).display;
+    return p === "granted" ? "granted" : p === "denied" ? "denied" : "prompt";
+  } catch {
+    return "unavailable";
+  }
+}
+
 /** The card was shown and dismissed without an answer (Back / outside tap): never offer it again. */
 export function markReminderOffered(): void {
   savePrefs({ ...loadReminderPrefs(), offered: true });

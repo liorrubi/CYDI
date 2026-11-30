@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { playToggleSound } from "../engine/soundEngine";
 import { getStreakState } from "../services/drawingStreakStore";
-import { isReminderAvailable, loadReminderPrefs, setReminderChoice } from "../services/streakReminder";
+import { isReminderAvailable, loadReminderPrefs, reminderPermissionState, setReminderChoice } from "../services/streakReminder";
 
 /**
  * 0.60.0 Settings row: the player's own on/off for the streak reminder (Android, remote switch ON). Turning it on asks
@@ -11,6 +11,17 @@ export default function StreakReminderToggle() {
   const [on, setOn] = useState(() => loadReminderPrefs().choice === "on");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  // Revoked later in Android settings: say so (read only - never prompts from here).
+  useEffect(() => {
+    if (!on || !isReminderAvailable()) return;
+    let live = true;
+    void reminderPermissionState().then((state) => {
+      if (live && state !== "granted" && state !== "unavailable") setNote("Notifications are blocked for CYDI in Android settings, so reminders can't appear.");
+    });
+    return () => {
+      live = false;
+    };
+  }, [on]);
   if (!isReminderAvailable()) return null;
 
   async function toggle() {

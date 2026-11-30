@@ -1,8 +1,9 @@
-// Client side of the 0.60.0 retention switches. Rides the existing `GET /api/config/ads/interstitial?v=3` answer as
-// its own top-level `retention` key (no extra request), exactly like the coin-offer and Ink Trial configs.
+// Client side of the 0.60.0 retention switch (the streak reminder). Rides the existing
+// `GET /api/config/ads/interstitial?v=3` answer as its own top-level `retention` key (no extra request), exactly like
+// the coin-offer and Ink Trial configs.
 //
-// FAIL-CLOSED: before any answer, after a 404, or with a missing/invalid `retention`, reminders are OFF and there is
-// no interstitial grace - exactly the 0.59 behaviour. LIVE: the latest answer applies.
+// FAIL-CLOSED: before any answer, after a 404, or with a missing/invalid `retention`, reminders are OFF - exactly the
+// 0.59 behaviour. LIVE: the latest answer applies.
 
 import { isQaBuild } from "../analyticsIdentity";
 import { observeConfigBody } from "./interstitialConfig";
@@ -74,11 +75,6 @@ export function isReminderSwitchOn(): boolean {
 /** Has a config answer (or a QA override) decided the switch yet? Before that, nothing is cancelled or scheduled. */
 export function hasRetentionAnswer(): boolean {
   return answered || readQaOverride() !== undefined;
-}
-
-/** Lifetime Classic games before the first interstitial opportunity (0 = no grace). */
-export function interstitialGraceGames(): number {
-  return currentConfig()?.interstitialMinGames ?? 0;
 }
 
 export function _resetRetentionConfigForTests(config: RetentionConfig | null = null, hasAnswer = config !== null): void {

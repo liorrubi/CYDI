@@ -13,8 +13,6 @@ as they are.
   at about the time you usually play. It only appears if you say yes, comes at most once a day, only while that
   day's streak drawings are not done, and can be turned off in Settings. It is a notification created on your
   phone - nothing is sent anywhere to deliver it. Switched on from the server later; until then nothing changes.
-- **Gentler start for new players (built in, off for now):** a server switch can hold back the between-games ad
-  until a new player has finished their first few games. Off until it is turned on; nothing changes until then.
 - **A few bounded usage numbers on existing events (no new identifiers or events):** whether a player came back
   on the first and seventh day after first opening the game (with their ad test group and reminder choice),
   the reminder choice itself, the streak length when a Save is bought, Saves used on a streak day, and the

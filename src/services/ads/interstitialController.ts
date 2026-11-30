@@ -43,7 +43,6 @@ import {
   recordSegmentRewardedDeferred,
 } from "./playSegmentSummary";
 import { adLatencyBucket } from "./adDiagnostics";
-import { interstitialGraceGames } from "./retentionConfig";
 import { gamesBucket } from "../economyBuckets";
 import { getSaveData } from "../saveStore";
 import {
@@ -81,9 +80,8 @@ let ifxStorage: InterstitialStorage = localIfxStorage;
 let snapshotCache: SessionSnapshot | null = null;
 let sessionIdSource: () => string = () => getSessionId();
 let installationIdSource: () => string | null = getPersistedInstallationId;
-/** Lifetime Classic games completed (progress.completedRounds, already including the round just finished). */
+/** 0.60.0: lifetime Classic games completed (progress.completedRounds) - reported as a bucket on checkpoints only. */
 let lifetimeGamesSource: () => number = () => getSaveData().progress.completedRounds ?? 0;
-let graceGamesSource: () => number = interstitialGraceGames;
 
 // --- Per result cycle (memory only) --------------------------------------------------
 
@@ -241,13 +239,6 @@ export function recordInterstitialGameCompleted(gameType: GameType): void {
   if (gameType !== ELIGIBLE_GAME_TYPE) return;
   const who = participation();
   if (who === null) return;
-  // 0.60.0 new-player grace (remote `retention.interstitialMinGames`, absent = 0 = off): below the threshold a game
-  // advances nothing - no cadence, no opportunity, no checkpoint, no preload - in EVERY arm, Control included, so the
-  // experiment's arms stay comparable. The play-segment summary still counts the game.
-  if (isInInterstitialGrace()) {
-    recordSegmentClassicGame();
-    return;
-  }
   const decision = recordEligibleCompletion(loadState(storage), who.cadence, who.sessionCap, sessionIdSource(), who.arm, who.secondOpportunityEligible);
   saveState(storage, decision.state);
   recordSegmentClassicGame();
@@ -255,12 +246,6 @@ export function recordInterstitialGameCompleted(gameType: GameType): void {
   dueThisCycle = decision.due;
   dueArmThisCycle = decision.due ? who.arm : null;
   if (decision.preload) scheduleLoadAttempt(decision.state.eligibleGamesSinceLastOpportunity, who.cadence);
-}
-
-/** Is this player still inside the new-player grace (fewer lifetime Classic games than the remote threshold)? */
-export function isInInterstitialGrace(): boolean {
-  const min = graceGamesSource();
-  return min > 0 && lifetimeGamesSource() < min;
 }
 
 /**
@@ -545,10 +530,8 @@ export function _resetInterstitialControllerForTests(options: {
   sessionId?: () => string;
   installationId?: () => string | null;
   lifetimeGames?: () => number;
-  graceGames?: () => number;
 } = {}): void {
   lifetimeGamesSource = options.lifetimeGames ?? (() => getSaveData().progress.completedRounds ?? 0);
-  graceGamesSource = options.graceGames ?? interstitialGraceGames;
   track = options.track ?? trackEvent;
   storage = options.storage ?? localInterstitialStorage;
   ifxStorage = options.ifxStorage ?? localIfxStorage;

@@ -91,13 +91,18 @@ export function shouldOfferReminder(): boolean {
 }
 
 type LocalNotificationsApi = (typeof import("@capacitor/local-notifications"))["LocalNotifications"];
-let pluginPromise: Promise<LocalNotificationsApi | null> | null = null;
+// The plugin object is a Capacitor PROXY that answers every property - including `then`. Resolving a Promise with it
+// (or returning it from an async function) makes JavaScript call `LocalNotifications.then()`, which Android rejects
+// ("not implemented on android"): found on the Mi 8 in the 0.60.0 device gate. So it only ever travels inside a
+// plain holder object and is unwrapped where it is used.
+type PluginHolder = { api: LocalNotificationsApi } | null;
+let pluginPromise: Promise<PluginHolder> | null = null;
 let testPlugin: LocalNotificationsApi | null | undefined;
 
-function plugin(): Promise<LocalNotificationsApi | null> {
-  if (testPlugin !== undefined) return Promise.resolve(testPlugin);
+function pluginHolder(): Promise<PluginHolder> {
+  if (testPlugin !== undefined) return Promise.resolve(testPlugin === null ? null : { api: testPlugin });
   if (platform() !== "android") return Promise.resolve(null);
-  pluginPromise ??= import("@capacitor/local-notifications").then((m) => m.LocalNotifications).catch(() => null);
+  pluginPromise ??= import("@capacitor/local-notifications").then((m): PluginHolder => ({ api: m.LocalNotifications })).catch(() => null);
   return pluginPromise;
 }
 
@@ -154,7 +159,7 @@ async function scheduleTomorrow(api: LocalNotificationsApi, now: number, current
 export async function setReminderChoice(choice: "on" | "off", ctx: { now?: number; currentStreak: number; fromOffer: boolean }): Promise<ReminderChoice> {
   const now = ctx.now ?? Date.now();
   const prefs = loadReminderPrefs();
-  const api = await plugin();
+  const api = (await pluginHolder())?.api ?? null;
   if (choice === "off" || api === null) {
     savePrefs({ ...prefs, choice: "off", offered: true });
     if (api) await cancelScheduled(api);
@@ -184,7 +189,7 @@ export async function setReminderChoice(choice: "on" | "off", ctx: { now?: numbe
  * chose reminders but later blocked notifications in Android settings). "unavailable" off Android / without the plugin.
  */
 export async function reminderPermissionState(): Promise<"granted" | "denied" | "prompt" | "unavailable"> {
-  const api = await plugin();
+  const api = (await pluginHolder())?.api ?? null;
   if (api === null) return "unavailable";
   try {
     const p = (await api.checkPermissions()).display;
@@ -209,7 +214,7 @@ export async function onStreakDayCompletedForReminder(currentStreak: number, now
     const prefs = loadReminderPrefs();
     if (prefs.choice !== "on") return;
     savePrefs({ ...prefs, hour: clampHour(new Date(now).getHours()) });
-    const api = await plugin();
+    const api = (await pluginHolder())?.api ?? null;
     if (api) await scheduleTomorrow(api, now, currentStreak);
   } catch {
     /* a reminder never breaks the streak */
@@ -224,7 +229,7 @@ export function installStreakReminderSync(): () => void {
   if (platform() !== "android") return () => {};
   return onRetentionConfigAnswer(() => {
     if (!hasRetentionAnswer() || isReminderSwitchOn()) return;
-    void plugin().then((api) => (api ? cancelScheduled(api) : undefined));
+    void pluginHolder().then((holder) => (holder ? cancelScheduled(holder.api) : undefined));
   });
 }
 

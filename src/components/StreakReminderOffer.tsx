@@ -17,9 +17,14 @@ export default function StreakReminderOffer() {
   async function answer(choice: "on" | "off") {
     playSelectSound();
     setBusy(true);
-    await setReminderChoice(choice, { currentStreak: view.current, fromOffer: true });
-    setBusy(false);
-    setVisible(false);
+    try {
+      await setReminderChoice(choice, { currentStreak: view.current, fromOffer: true });
+      setVisible(false);
+    } catch {
+      /* keep the card; the player can try again */
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

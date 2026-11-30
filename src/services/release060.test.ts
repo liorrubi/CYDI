@@ -273,3 +273,20 @@ test("reminder: permission revoked later in Android settings - nothing is schedu
   assert.equal(calls.request, requestsBefore);
   assert.ok(calls.cancel > cancels, "cancelled");
 });
+
+test("reminder: works with a Capacitor-style PROXY plugin that answers `then` (the Mi 8 'LocalNotifications.then() is not implemented' bug)", async () => {
+  fresh(0);
+  _resetRetentionConfigForTests(ON);
+  const { api, calls } = fakeApi(true);
+  // Like Capacitor's plugin proxy: every unknown property is a native method - including `then`, which rejects.
+  const proxy = new Proxy(api as Record<string, unknown>, {
+    get: (target, prop) => (prop in target ? target[prop as string] : () => Promise.reject(new Error(`"LocalNotifications.${String(prop)}()" is not implemented on android`))),
+  });
+  reminder._setReminderPluginForTests(proxy as never, "android");
+  assert.equal(await reminder.setReminderChoice("on", { currentStreak: 1, fromOffer: true }), "on");
+  assert.equal(calls.schedule.length, 1, "scheduled through the proxy");
+  assert.equal(await reminder.reminderPermissionState(), "granted");
+  await reminder.onStreakDayCompletedForReminder(2);
+  assert.equal(calls.schedule.length, 2);
+  assert.equal(await reminder.setReminderChoice("off", { currentStreak: 2, fromOffer: false }), "off");
+});

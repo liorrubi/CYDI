@@ -27,11 +27,16 @@ export default function StreakReminderToggle() {
   async function toggle() {
     setBusy(true);
     setNote(null);
-    const result = await setReminderChoice(on ? "off" : "on", { currentStreak: getStreakState().current, fromOffer: false });
-    playToggleSound();
-    setOn(result === "on");
-    if (!on && result !== "on") setNote("Notifications are off for CYDI - you can allow them in Android settings.");
-    setBusy(false);
+    try {
+      const result = await setReminderChoice(on ? "off" : "on", { currentStreak: getStreakState().current, fromOffer: false });
+      playToggleSound();
+      setOn(result === "on");
+      if (!on && result !== "on") setNote("Notifications are off for CYDI - you can allow them in Android settings.");
+    } catch {
+      setNote("Couldn't change the reminder right now - please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

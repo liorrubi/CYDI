@@ -290,3 +290,11 @@ test("reminder: works with a Capacitor-style PROXY plugin that answers `then` (t
   assert.equal(calls.schedule.length, 2);
   assert.equal(await reminder.setReminderChoice("off", { currentStreak: 2, fromOffer: false }), "off");
 });
+
+test("reminder Settings row re-checks the permission when the app returns to the foreground (Mi 8 gate finding)", () => {
+  const row = readFileSync(new URL("../components/StreakReminderToggle.tsx", import.meta.url), "utf8");
+  assert.match(row, /document\.addEventListener\("visibilitychange", onVisible\)/);
+  assert.match(row, /if \(state === "granted"\) setNote\(null\);/, "allowed again: the note goes away");
+  assert.match(row, /document\.removeEventListener\("visibilitychange", onVisible\)/);
+  assert.doesNotMatch(row, /requestPermissions/, "the row never prompts by itself");
+});

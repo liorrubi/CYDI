@@ -4,6 +4,7 @@ import { Capacitor } from "@capacitor/core";
 import AppHeader from "../components/AppHeader";
 import Button from "../components/Button";
 import SoundToggleButton from "../components/SoundToggleButton";
+import StreakReminderToggle from "../components/StreakReminderToggle";
 import { APP_BUILD, APP_BUILD_TIME, DIFFICULTY_LEVELS, passScoreForDifficulty } from "../app/constants";
 import { getDisplayAppVersion } from "../services/nativeAppInfo";
 import { useDialogA11y } from "../hooks/useDialogA11y";
@@ -253,6 +254,8 @@ export default function SettingsScreen({ onNavigate }: SettingsScreenProps) {
           <SoundToggleButton />
         </div>
       </div>
+
+      <StreakReminderToggle />
 
       <div className="card instructions-card settings-card">
         <h2>Appearance</h2>

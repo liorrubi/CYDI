@@ -21,7 +21,8 @@
 import { CATEGORY_UNLOCK_COST, MEGA_CHALLENGE_UNLOCK_COST } from "../app/constants";
 import { getCategories } from "../content/contentRepository";
 import { trackEvent } from "./analytics";
-import type { EventParamsMap, GameCompletedCoins, RewardOfferEconomy } from "./analyticsSchema";
+import type { EventParamsMap, GameCompletedCoins, RewardInterstitialArm, RewardOfferEconomy } from "./analyticsSchema";
+import type { InterstitialCellId } from "./ads/interstitialConfigSchema";
 import {
   balanceBucket,
   gamesBucket,
@@ -88,6 +89,10 @@ type EconomyState = {
   reached10k: boolean;
   /** 0.59.0: Daily-streak milestones (3 / 7 / 30) already reported - once per player each. Absent on older states. */
   streakMilestones?: number[];
+  /** 0.60.0: return milestones (local days 1 and 7 after first launch) already reported - once per player each. */
+  returnMilestones?: number[];
+  /** 0.60.0: streak-reminder opt-in outcomes already reported - once per player each. */
+  reminderMilestones?: string[];
 };
 
 let memoryState: EconomyState | null = null;
@@ -229,7 +234,7 @@ export function withGameCoins(
 // ----------------------------------------------------------------- events ----
 
 /** Bounded extra fields for one coin_earned row - today only the Drawing Streak's day bucket and route. */
-export type CoinEarnedDetail = { streakDay: StreakDayBucket; streakRoute: StreakRoute };
+export type CoinEarnedDetail = { streakDay: StreakDayBucket; streakRoute: StreakRoute; savesUsed?: number };
 
 const pendingEarned = new Map<CoinEarnedSource, { amount: number; balance: number; detail?: CoinEarnedDetail }>();
 let earnFlushScheduled = false;
@@ -284,6 +289,77 @@ export function onCoinsEarned(source: CoinSource, amount: number, balanceAfter: 
   }
 }
 
+/** 0.60.0: the streak a Streak Save is about to be bought for (consumed by the next streak_save spend, one-shot). */
+let pendingSaveStreakDay: StreakDayBucket | null = null;
+export function noteStreakSavePurchase(streakDay: StreakDayBucket): void {
+  pendingSaveStreakDay = streakDay;
+}
+
+// ------------------------------------------------------- return (D1 / D7) ----
+
+/** What a return milestone is read against: the interstitial arm (+ cell) and the player's reminder choice. */
+export type ReturnMilestoneContext = { interstitialArm: RewardInterstitialArm; ifxCell: InterstitialCellId | null; reminderOn: boolean };
+let returnContext: () => ReturnMilestoneContext = () => ({ interstitialArm: "none", ifxCell: null, reminderOn: false });
+
+/** Wired once at startup (App), so this module never imports the ads or reminder modules. */
+export function registerReturnMilestoneContext(fn: () => ReturnMilestoneContext): void {
+  returnContext = fn;
+}
+
+/** Whole local calendar days from `from` to `to` (device time zone; DST-safe). */
+export function localDaysBetween(from: number, to: number): number {
+  const a = new Date(from);
+  const b = new Date(to);
+  const dayA = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  const dayB = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
+  return Math.round((dayB - dayA) / 86_400_000);
+}
+
+/**
+ * 0.60.0 install-cohort retention without a new event: the first drawing completed (any mode) on the 1st and on the
+ * 7th local day after this device's first launch reports returned_d1 / returned_d7 - exact, once per player each.
+ * Only players whose first launch is known (firstSeenAt) - a pre-tracking player has no day 0. At most 2 rows a player.
+ */
+export function onDrawingCompletedForRetention(now: number = Date.now()): void {
+  try {
+    const state = loadState(now);
+    if (state.firstSeenAt === null) return;
+    const day = localDaysBetween(state.firstSeenAt, now);
+    if (day !== 1 && day !== 7) return;
+    const reported = state.returnMilestones ?? [];
+    if (reported.includes(day)) return;
+    state.returnMilestones = [...reported, day];
+    const ctx = returnContext();
+    trackEvent("progression_milestone", {
+      milestone: day === 1 ? "returned_d1" : "returned_d7",
+      categoryOrdinal: 0,
+      balanceBucket: balanceBucket(currentBalance()),
+      gamesBucket: currentGamesBucket(),
+      playerAgeBucket: playerAgeBucket(state.firstSeenAt, now),
+      interstitialArm: ctx.interstitialArm,
+      reminderOn: ctx.reminderOn,
+      ...(ctx.ifxCell !== null && ctx.interstitialArm !== "none" ? { ifxCell: ctx.ifxCell } : {}),
+    });
+    saveState();
+  } catch {
+    /* analytics never breaks a drawing */
+  }
+}
+
+/** 0.60.0: the streak-reminder opt-in outcome (exact, once per player each). */
+export function onReminderChoice(milestone: "reminder_on" | "reminder_declined" | "reminder_denied"): void {
+  try {
+    const state = loadState();
+    const reported = state.reminderMilestones ?? [];
+    if (reported.includes(milestone)) return;
+    state.reminderMilestones = [...reported, milestone];
+    emitMilestone(milestone, 0, currentBalance(), state);
+    saveState();
+  } catch {
+    /* analytics never breaks the reminder */
+  }
+}
+
 /** coinsStore hook: `price` coins spent on `sink`, leaving `balanceAfter`. Called before the purchase is applied. */
 export function onCoinsSpent(sink: CoinSink, price: number, balanceAfter: number): void {
   try {
@@ -303,7 +379,9 @@ export function onCoinsSpent(sink: CoinSink, price: number, balanceAfter: number
       gamesBucket: currentGamesBucket(),
       playerAgeBucket: ageBucket,
       spendOrdinal: spendOrdinal(nth),
+      ...(sink === "streak_save" && pendingSaveStreakDay !== null ? { streakDay: pendingSaveStreakDay } : {}),
     });
+    if (sink === "streak_save") pendingSaveStreakDay = null;
     if (sink === "category_unlock") emitMilestone("category_unlocked", categoryOrdinal, balanceAfter, state);
     if (sink === "mega_unlock") emitMilestone("mega_unlocked", 0, balanceAfter, state);
     saveState();
@@ -331,6 +409,8 @@ export function onStreakDayReached(day: number): void {
 /** Tests only. */
 export function _resetEconomyAnalyticsForTests(): void {
   memoryState = null;
+  pendingSaveStreakDay = null;
+  returnContext = () => ({ interstitialArm: "none", ifxCell: null, reminderOn: false });
   pendingEarned.clear();
   earnFlushScheduled = false;
 }

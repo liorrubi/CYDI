@@ -767,3 +767,66 @@
   position: absolute;
   inset: -8px -4px;
 }
+
+/* 0.60.0: the one-time opt-in streak reminder card on Home (inline under the streak strip, never an overlay). */
+.streak-reminder-offer {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 12px 40px 12px 14px;
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  border-radius: var(--radius-lg);
+  background: var(--color-card);
+  color: var(--color-text);
+}
+.streak-reminder-title {
+  margin: 0;
+  font-weight: 800;
+}
+.streak-reminder-text {
+  margin: 4px 0 10px;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+.streak-reminder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+}
+.streak-reminder-yes,
+.streak-reminder-no {
+  flex: 1 1 100px;
+  min-height: 44px;
+  border-radius: var(--radius-md, 12px);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.streak-reminder-yes {
+  border: none;
+  background: linear-gradient(135deg, #f59e0b, #f97316);
+  color: #fff;
+}
+.streak-reminder-no {
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+}
+.streak-reminder-yes:disabled,
+.streak-reminder-no:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.streak-reminder-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 1rem;
+  cursor: pointer;
+}

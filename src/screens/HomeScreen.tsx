@@ -21,6 +21,7 @@ import {
 } from "../app/routes";
 import { shareChallenge } from "../services/challengeShare";
 import StreakStrip from "../components/StreakStrip";
+import StreakReminderOffer from "../components/StreakReminderOffer";
 import { CreateIcon, DailyIcon, GroupIcon, SavedIcon, ShopIcon, TwoPlayersIcon } from "../app/appIcons";
 import ShapePreviewIcon from "../components/ShapePreviewIcon";
 import { getShapeById } from "../content/contentRepository";
@@ -190,6 +191,8 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
       {onWeb && <HomeModeTabs active={null} onSelect={handleMode} />}
       {/* 0.59.0 Drawing Streak: one indicator for every mode (a synchronous save read - Home still paints in one pass). */}
       <StreakStrip />
+      {/* 0.60.0: one-time opt-in streak reminder (Android, remote switch ON, after the first completed streak day). */}
+      <StreakReminderOffer />
       {/* Only renders once the room has been confirmed still live. */}
       <ResumeGameBanner onResume={(roomCode) => handleSelect(toPlayTogether(roomCode))} />
       {onWeb && (

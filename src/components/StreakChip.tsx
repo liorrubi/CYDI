@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isKeepableAtRisk } from "../app/drawingStreak";
 import { playSelectSound } from "../engine/soundEngine";
 import { useStreakView } from "../hooks/useStreakView";
 import StreakFlame from "./StreakFlame";
@@ -13,7 +14,7 @@ export default function StreakChip({ disabled = false }: { disabled?: boolean })
   const view = useStreakView();
   const [open, setOpen] = useState(false);
 
-  const risk = view.status === "at_risk";
+  const risk = isKeepableAtRisk(view);
   const label =
     risk
       ? `Drawing streak: ${view.current} days, at risk. Show streak`

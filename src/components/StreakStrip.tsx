@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { STREAK_MILESTONES, streakRewardFor, type StreakView } from "../app/drawingStreak";
+import { isKeepableAtRisk, STREAK_MILESTONES, streakRewardFor, type StreakView } from "../app/drawingStreak";
 import { playSelectSound } from "../engine/soundEngine";
 import { useStreakView } from "../hooks/useStreakView";
 import StreakFlame from "./StreakFlame";
@@ -13,7 +13,7 @@ function subLine(v: StreakView): string {
     case "restarted":
       return "New streak · today ✓";
     case "at_risk":
-      return "At risk · tap for options";
+      return isKeepableAtRisk(v) ? "At risk · tap for options" : `Starts again today · ${progress}`;
     case "protected":
       return `🛡 Protected · ${progress}`;
     case "rescued":
@@ -35,7 +35,7 @@ export default function StreakStrip() {
   const next = STREAK_MILESTONES.find((m) => m.day > view.current);
   const title = view.current > 0 ? `${view.current}-day streak` : "Start a drawing streak";
   const sub = subLine(view);
-  const risk = view.status === "at_risk";
+  const risk = isKeepableAtRisk(view);
 
   return (
     <>

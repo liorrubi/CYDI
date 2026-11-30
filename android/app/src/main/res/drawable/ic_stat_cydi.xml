@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.60.0 streak reminder: monochrome status-bar icon (a flame), white on transparent as Android requires. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2C12,2 6,8 6,13.5C6,17.09 8.69,20 12,20C15.31,20 18,17.09 18,13.5C18,10.5 16.2,8.1 15.2,7C15.2,9.2 14,10.6 12.9,11C13.4,8.4 12.8,4.6 12,2ZM12,18C10.34,18 9,16.66 9,15C9,13.2 10.5,11.9 11.3,11.2C11.4,12.6 12.3,13.6 13.4,13.9C13.6,13.4 13.7,12.9 13.7,12.4C14.5,13.1 15,14.1 15,15C15,16.66 13.66,18 12,18Z" />
+</vector>

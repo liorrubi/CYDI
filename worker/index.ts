@@ -49,6 +49,7 @@ import {
 import { ADS_CONFIG_KV_KEY, isValidRemoteAdsConfig, parseRemoteAdsConfig } from "../src/services/ads/remoteAdsConfigSchema";
 import { INK_TRIAL_KV_KEY, isValidStoredInkTrialConfig, parseStoredInkTrialConfig, type InkTrialConfig } from "../src/services/ads/inkTrialConfigSchema";
 import { COIN_OFFER_KV_KEY, isValidStoredCoinOfferConfig, parseStoredCoinOfferConfig, type CoinOfferConfig } from "../src/services/ads/coinOfferConfigSchema";
+import { RETENTION_KV_KEY, isValidStoredRetentionConfig, parseStoredRetentionConfig, type RetentionConfig } from "../src/services/ads/retentionConfigSchema";
 import {
   INTERSTITIAL_CONFIG_KV_KEY,
   INTERSTITIAL_EXPERIMENTS_KV_KEY,
@@ -622,10 +623,17 @@ export async function handleInterstitialConfigGet(request: Request, env: Env): P
     // touches the base or `experiments`, and an absent/invalid value omits the key (= Ink OFF). 0.57 clients
     // ignore unknown top-level keys (parseInterstitialV3Body), so they are unaffected.
     // `coin` (0.59.0+): the coin-offer flags, same pattern - own key, own validator, omitted when absent/invalid (= OFF).
-    const [experiments, ink, coin] = await Promise.all([readValidInterstitialExperiments(env), readValidInkTrialConfig(env), readValidCoinOfferConfig(env)]);
+    // `retention` (0.60.0+): reminder switch + interstitial new-player grace, same pattern (absent/invalid = OFF).
+    const [experiments, ink, coin, retention] = await Promise.all([
+      readValidInterstitialExperiments(env),
+      readValidInkTrialConfig(env),
+      readValidCoinOfferConfig(env),
+      readValidRetentionConfig(env),
+    ]);
     if (experiments !== null) body.experiments = experiments;
     if (ink !== null) body.ink = ink;
     if (coin !== null) body.coin = coin;
+    if (retention !== null) body.retention = retention;
   }
   return new Response(JSON.stringify(body), {
     headers: {
@@ -664,6 +672,33 @@ async function readValidCoinOfferConfig(env: Env): Promise<CoinOfferConfig | nul
   } catch {
     return null;
   }
+}
+
+/** Never throws and never 500s: a missing, unreadable or invalid retention config means reminders OFF and no grace (key omitted). */
+async function readValidRetentionConfig(env: Env): Promise<RetentionConfig | null> {
+  try {
+    const raw = await env.CONTENT_KV.get(RETENTION_KV_KEY);
+    return raw === null ? null : parseStoredRetentionConfig(raw);
+  } catch {
+    return null;
+  }
+}
+
+// The 0.60.0 retention switches: their OWN key, served only as the `retention` key of the v3 interstitial config
+// response. A PUT replaces the whole object, validated strictly before anything is written (same admin gate).
+export async function handleRetentionConfigPut(request: Request, env: Env): Promise<Response> {
+  if (!isContentAdminAuthorized(request, env)) return jsonNoStore({ error: "unauthorized" }, 401);
+  let parsed: unknown;
+  try {
+    parsed = await request.json();
+  } catch {
+    return jsonNoStore({ error: "invalid json" }, 400);
+  }
+  if (!isValidStoredRetentionConfig(parsed)) {
+    return jsonNoStore({ error: "body must be exactly { version: 1-1000000, reminders: boolean, interstitialMinGames: 0-100 }" }, 400);
+  }
+  await env.CONTENT_KV.put(RETENTION_KV_KEY, JSON.stringify(parsed));
+  return jsonNoStore({ ok: true, retention: parsed });
 }
 
 // The 0.59.0 coin-offer flags: their OWN key, served only as the `coin` key of the v3 interstitial config response.
@@ -1240,6 +1275,7 @@ export default {
     if (url.pathname === "/api/config/ads/experiments" && request.method === "PUT") return handleInterstitialExperimentsPut(request, env);
     if (url.pathname === "/api/config/ads/ink" && request.method === "PUT") return handleInkTrialConfigPut(request, env);
     if (url.pathname === "/api/config/ads/coin" && request.method === "PUT") return handleCoinOfferConfigPut(request, env);
+    if (url.pathname === "/api/config/ads/retention" && request.method === "PUT") return handleRetentionConfigPut(request, env);
 
     if (url.pathname === "/api/daily/current" && request.method === "GET") return forwardToDailyDO(request, env, "/current");
     if (url.pathname === "/api/daily/submit" && request.method === "POST") return forwardToDailyDO(request, env, "/submit");

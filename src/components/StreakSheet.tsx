@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { EMBER_CSS_GRADIENT } from "../app/constants";
-import { STREAK_MILESTONES, STREAK_SAVE_MAX, STREAK_SAVE_PRICE, streakRewardFor, type StreakView } from "../app/drawingStreak";
+import { isKeepableAtRisk, STREAK_MILESTONES, STREAK_SAVE_MAX, STREAK_SAVE_MIN_STREAK, STREAK_SAVE_PRICE, streakRewardFor, type StreakView } from "../app/drawingStreak";
 import { playChipSound, playSelectSound } from "../engine/soundEngine";
 import { useDialogA11y } from "../hooks/useDialogA11y";
 import { useStreakRescue } from "../hooks/useStreakRescue";
@@ -44,7 +44,9 @@ function statusLine(v: StreakView): string {
     case "protected":
       return `You missed ${missed}. Your Streak Save covers it - finish 5 drawings today.`;
     case "at_risk":
-      return `You missed ${missed}. Keep your streak before today counts.`;
+      return isKeepableAtRisk(v)
+        ? `You missed ${missed}. Keep your streak before today counts.`
+        : `You missed ${missed}. Finish 5 drawings today to start a new streak.`;
     case "rescued":
       return `Kept by the Rescue. Finish 5 drawings today to make it Day ${v.current + 1}.`;
     case "lost":
@@ -81,10 +83,15 @@ export default function StreakSheet({ onClose, offerRescue = true }: StreakSheet
   const current = view.current;
   const fill = trackFillPercent(current);
   const nextMilestone = STREAK_MILESTONES.find((m) => m.day > current);
-  const badge = BADGE[view.status];
-  const canBuy = view.saves < STREAK_SAVE_MAX && coins >= STREAK_SAVE_PRICE;
-  // At most one place offers a Save: the keep box while at risk, the Saves row otherwise.
-  const keepBox = view.status === "at_risk" || (view.status === "restarted" && rescue.available);
+  // A 1-2 day streak that missed a day is not "at risk" - it starts again today (no badge, no options).
+  const shortMiss = view.status === "at_risk" && !isKeepableAtRisk(view);
+  const badge = shortMiss ? undefined : BADGE[view.status];
+  // 0.60.0: Saves are bought only for a streak of 3+ days (Day 3 earns the first one free).
+  const longEnough = current >= STREAK_SAVE_MIN_STREAK;
+  const canBuy = longEnough && view.saves < STREAK_SAVE_MAX && coins >= STREAK_SAVE_PRICE;
+  // At most one place offers a Save: the keep box while at risk, the Saves row otherwise. A 1-2 day streak at risk
+  // gets no keep box - it simply starts again.
+  const keepBox = isKeepableAtRisk(view) || (view.status === "restarted" && rescue.available);
 
   function handleBuySave() {
     if (buyStreakSave() === "bought") playChipSound();
@@ -92,9 +99,11 @@ export default function StreakSheet({ onClose, offerRescue = true }: StreakSheet
 
   const nextLine = view.doneToday
     ? `Tomorrow: Day ${current + 1} · +${streakRewardFor(current + 1)} 🪙`
-    : view.next
-      ? `${view.status === "at_risk" ? "If kept, today is" : "Today:"} Day ${view.next.day} · +${view.next.coins} 🪙`
-      : "";
+    : shortMiss
+      ? `Today: Day 1 · +${streakRewardFor(1)} 🪙`
+      : view.next
+        ? `${view.status === "at_risk" ? "If kept, today is" : "Today:"} Day ${view.next.day} · +${view.next.coins} 🪙`
+        : "";
 
   return (
     <div className="streak-sheet-backdrop" onClick={onClose}>
@@ -223,7 +232,7 @@ export default function StreakSheet({ onClose, offerRescue = true }: StreakSheet
           </div>
           {!keepBox && (
             <button type="button" className="streak-save-buy" disabled={!canBuy} onClick={handleBuySave}>
-              {view.saves >= STREAK_SAVE_MAX ? "Saves full" : `Get a Save · ${STREAK_SAVE_PRICE} 🪙`}
+              {view.saves >= STREAK_SAVE_MAX ? "Saves full" : longEnough ? `Get a Save · ${STREAK_SAVE_PRICE} 🪙` : "Saves from Day 3"}
             </button>
           )}
         </div>

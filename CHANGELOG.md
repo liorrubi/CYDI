@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.60.0 - 2026-11-30
+
+Android 0.60.0 (versionCode 83) and web 0.60.0. Coins, purchases, achievements and streaks you already have stay exactly
+as they are.
+
+- **Streak Saves for streaks worth keeping:** a Save can now be bought once your streak reaches 3 days (Day 3 still
+  gives you one free). A 1- or 2-day streak that misses a day simply starts again instead of asking for 300 coins.
+  Saves you already hold keep working as before.
+- **Tomorrow at a glance:** the streak message after your 5th drawing now also shows what tomorrow pays.
+- **Optional streak reminder (Android):** after your first streak day you can ask for one reminder the next day,
+  at about the time you usually play. It only appears if you say yes, comes at most once a day, only while that
+  day's streak drawings are not done, and can be turned off in Settings. It is a notification created on your
+  phone - nothing is sent anywhere to deliver it. Switched on from the server later; until then nothing changes.
+- **Gentler start for new players (built in, off for now):** a server switch can hold back the between-games ad
+  until a new player has finished their first few games. Off until it is turned on; nothing changes until then.
+- **A few bounded usage numbers on existing events (no new identifiers or events):** whether a player came back
+  on the first and seventh day after first opening the game (with their ad test group and reminder choice),
+  the reminder choice itself, the streak length when a Save is bought, Saves used on a streak day, and the
+  number of games played (as a range) when a between-games ad opportunity comes up. The privacy policy is updated
+  to say so.
+
 ## 0.59.3 - 2026-10-25
 
 Web 0.59.3 only. Android stays 0.59.0 (versionCode 67); no game, Worker logic, data or settings change.

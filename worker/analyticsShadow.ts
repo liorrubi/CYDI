@@ -134,6 +134,12 @@
 //                   "" from a client before 0.58.0). blob20 keeps productType:penColor, double8 the price.
 //   coin_earned rows of a Drawing Streak day (coinSource daily_streak, 0.59.0): blob18 = streakRoute (daily | classic |
 //                   multiplayer | two_players | other), blob19 = streakDay (1 | 2 | 3 | 4_6 | 7_13 | 14_29 | 30_plus).
+//   0.60.0 (fields on existing rows, no new event):
+//     coin_earned streak-day rows: double3 = savesUsed (0..2).
+//     coin_spent streak_save rows: blob19 = streakDay (the streak the Save protects).
+//     progression_milestone returned_d1 / returned_d7: blob19 = interstitialArm (treatment | control | none),
+//                   double12 = ifxCell position (0 = not a participant), double3 = reminderOn (1/0).
+//     interstitial_checkpoint rows: double19 = gamesBucket position (lifetime Classic games; 0 = from a pre-0.60 client).
 // coinSink / coinSource / milestone ride in blob20 detail (DETAIL_PARAMS). Only the
 // balance BUCKET is ever written - never a balance.
 // Booleans are 1/0 and absent numbers are 0, so always filter on blob1 before reading
@@ -276,7 +282,9 @@ function toDataPoint(checked: CheckedEnvelope, route: string, country: string, b
       AE_SCHEMA_VERSION,
       num(params.starRating ?? (typeof params.code === "number" ? params.code + 2 : undefined)),
       // 0.58.0: ink_trial cta_shown rows carry deferredInterstitial (1/0) here - they have neither passed nor attempt.
-      num(params.passed ?? params.attempt ?? params.deferredInterstitial),
+      // 0.60.0: a streak day's coin_earned row carries savesUsed (0..2) here, a returned_d1 / _d7 milestone its reminderOn
+      // (1/0) - neither event carries any of the others.
+      num(params.passed ?? params.attempt ?? params.deferredInterstitial ?? params.savesUsed ?? params.reminderOn),
       num(params.isNewBest ?? enumPosition(AD_LATENCY_BUCKETS, params.latency)),
       // Schema 3: sessionGames / offerNumber / bonusCoins share these slots on reward rows,
       // which never carry roundCount / roundIndex / amount (see the SCHEMA block above).

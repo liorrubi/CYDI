@@ -148,7 +148,11 @@ export type CoinEarnedSource = (typeof COIN_EARNED_SOURCES)[number];
  * Once-per-player economy milestones (category_unlocked: once per paid category, max 11). 0.59.0 appends the
  * first time a Daily streak reaches day 3 / 7 / 30.
  */
-export const ECONOMY_MILESTONES = ["balance_1k_reached", "category_unlocked", "balance_10k_reached", "mega_unlocked", "streak_3", "streak_7", "streak_30"] as const;
+// 0.60.0 appended returned_d1 / returned_d7: a drawing completed on the 1st / 7th local day after first launch (once per
+// player each; only players whose first launch is known) - install-cohort D1 / D7 without a new event.
+export const ECONOMY_MILESTONES = ["balance_1k_reached", "category_unlocked", "balance_10k_reached", "mega_unlocked", "streak_3", "streak_7", "streak_30", "returned_d1", "returned_d7", "reminder_on", "reminder_declined", "reminder_denied"] as const;
+// 0.60.0 reminder_on / reminder_declined / reminder_denied: the streak-reminder opt-in outcome, once per player each.
+export const RETURN_MILESTONES = ["returned_d1", "returned_d7"] as const;
 export type EconomyMilestone = (typeof ECONOMY_MILESTONES)[number];
 
 /**

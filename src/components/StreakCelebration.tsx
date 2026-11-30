@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { EMBER_CSS_GRADIENT } from "../app/constants";
 import { registerNavigationGuard } from "../app/navigationGuard";
 import { closeStreakCard, getStreakCardExtras, onStreakCardExtras, openStreakCard } from "../app/streakCardGate";
-import { earnsStreakSave, isBigStreakDay, isStreakMilestone, STREAK_MILESTONES, STREAK_SAVE_MAX } from "../app/drawingStreak";
+import { earnsStreakSave, isBigStreakDay, isStreakMilestone, STREAK_MILESTONES, STREAK_SAVE_MAX, streakRewardFor } from "../app/drawingStreak";
 import { triggerCoinFlight } from "../engine/coinFlight";
 import { playSelectSound, playSuccessSound } from "../engine/soundEngine";
 import { useDialogA11y } from "../hooks/useDialogA11y";
@@ -99,6 +99,8 @@ function rewardsText(d: StreakDayEventDetail): string {
     // In a live game the day is a banner: the achievement it reached (paid now) is named there too.
     achievementCoins > 0 ? `🏆 ${d.achievements.map((a) => a.title).join(", ")} +${achievementCoins}` : "",
     d.megaCards.length > 0 ? `🃏 ${d.megaCards.map((m) => m.name).join(", ")}` : "",
+    // 0.60.0: what coming back tomorrow pays - the everyday toast said nothing about tomorrow.
+    `Tomorrow +${streakRewardFor(c.day + 1)} 🪙`,
   ]
     .filter(Boolean)
     .join(" · ");

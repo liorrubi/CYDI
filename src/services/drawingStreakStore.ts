@@ -12,6 +12,7 @@ import {
   rescuableStreak,
   STREAK_DAY_DRAWINGS,
   STREAK_SAVE_MAX,
+  STREAK_SAVE_MIN_STREAK,
   STREAK_SAVE_PRICE,
   streakDayBucket,
   viewStreak,
@@ -21,7 +22,7 @@ import {
 } from "../app/drawingStreak";
 import { bankStreakAchievements, type StreakAchievementRewards } from "./achievementRewards";
 import { addCoins, getCoins, spendCoins } from "./coinsStore";
-import { onStreakDayReached } from "./economyAnalytics";
+import { noteStreakSavePurchase, onDrawingCompletedForRetention, onStreakDayReached } from "./economyAnalytics";
 import type { StreakRoute } from "./economyBuckets";
 import { unlockColor } from "./penColorStore";
 import { getSaveData, updateSaveData } from "./saveStore";
@@ -85,6 +86,8 @@ export function recordStreakActivity(route: StreakRoute, opts: { key?: string; n
   const before = getStreakState();
   const result = addStreakActivity(before, day, opts.key);
   if (result.duplicate) return { completion: null, drawings: result.drawings, duplicate: true };
+  // 0.60.0: a completed drawing in any mode is what "returned on day 1 / day 7" means (economyAnalytics, once each).
+  onDrawingCompletedForRetention(opts.now ?? Date.now());
   writeState(result.state);
   const c = result.completion;
   if (!c) {
@@ -95,7 +98,7 @@ export function recordStreakActivity(route: StreakRoute, opts: { key?: string; n
     return { completion: null, drawings: result.drawings, duplicate: false };
   }
   if (c.emberUnlocked) unlockColor(STREAK_EXCLUSIVE_INK);
-  if (c.coins > 0) addCoins(c.coins, "daily_streak", { streakDay: streakDayBucket(c.day), streakRoute: route });
+  if (c.coins > 0) addCoins(c.coins, "daily_streak", { streakDay: streakDayBucket(c.day), streakRoute: route, savesUsed: Math.min(2, c.savesUsed) });
   // The streak achievements this day reaches are paid NOW, in any mode (not on the next Classic visit) - once each.
   const rewards = bankStreakAchievements(c.state.best);
   const balance = getCoins();
@@ -128,13 +131,16 @@ export function grantStreakRescue(offerDay: string, now: number = Date.now()): S
   return bankStreakAchievements(next.best);
 }
 
-export type BuySaveResult = "bought" | "full" | "insufficient_coins";
+export type BuySaveResult = "bought" | "full" | "insufficient_coins" | "too_short";
 
 /** Buy one Streak Save for STREAK_SAVE_PRICE coins (at most STREAK_SAVE_MAX held). Never spends unless it succeeds. */
 export function buyStreakSave(): BuySaveResult {
   const state = getStreakState();
   if (state.saves >= STREAK_SAVE_MAX) return "full";
+  // 0.60.0: only a streak worth keeping (3+ days; a missed day leaves `current` as it was, so an at-risk streak counts).
+  if (state.current < STREAK_SAVE_MIN_STREAK) return "too_short";
   if (getCoins() < STREAK_SAVE_PRICE) return "insufficient_coins";
+  noteStreakSavePurchase(streakDayBucket(state.current));
   spendCoins(STREAK_SAVE_PRICE, "streak_save");
   writeState({ ...state, saves: state.saves + 1 });
   return "bought";

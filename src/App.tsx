@@ -60,7 +60,10 @@ import { toAchievements, toChallengesHub, toDailyChallenge, toFriendChallengeInt
   toSiteHome } from "./app/routes";
 import { JOIN_LINK_PATH_PATTERN, resolveIncomingAppLinkId, resolveIncomingJoinCode, SHORT_LINK_PATH_PATTERN } from "./app/appLinks";
 import { trackEvent } from "./services/analytics";
-import { initEconomyAnalytics } from "./services/economyAnalytics";
+import { initEconomyAnalytics, registerReturnMilestoneContext } from "./services/economyAnalytics";
+import { getInterstitialArmForAnalytics, getInterstitialCellForAnalytics } from "./services/ads/interstitialController";
+import { installStreakReminderSync, isStreakReminderOn, onStreakDayCompletedForReminder } from "./services/streakReminder";
+import { onStreakDayCompleted } from "./services/drawingStreakStore";
 import {
   armTutorialReplay,
   markAchievementsTutorialShown,
@@ -537,6 +540,23 @@ export default function App({ landing }: AppProps) {
     trackEvent("app_open", {});
     // Starts coin-economy tracking on first launch, so days-playing counts from here.
     initEconomyAnalytics();
+    // 0.60.0: the D1 / D7 return milestones are read against the interstitial arm and the reminder choice.
+    registerReturnMilestoneContext(() => ({
+      interstitialArm: getInterstitialArmForAnalytics(),
+      ifxCell: getInterstitialCellForAnalytics(),
+      reminderOn: isStreakReminderOn(),
+    }));
+  }, []);
+
+  // 0.60.0 streak reminder (Android, opt-in, remote switch): re-plan tomorrow on every counted day; cancel when the
+  // switch goes OFF.
+  useEffect(() => {
+    const stopSync = installStreakReminderSync();
+    const stopDay = onStreakDayCompleted((d) => void onStreakDayCompletedForReminder(d.completion.day));
+    return () => {
+      stopSync();
+      stopDay();
+    };
   }, []);
 
   // Covers opening a share link in a tab that already has CYDI loaded (a

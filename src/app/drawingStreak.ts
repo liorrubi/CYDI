@@ -23,6 +23,20 @@ import type { StreakDayBucket, StreakRoute } from "../services/economyBuckets";
 export const STREAK_DAY_COINS = 20;
 export const STREAK_SAVE_PRICE = 300;
 export const STREAK_SAVE_MAX = 2;
+/**
+ * 0.60.0: a Save can be BOUGHT only for a streak of at least this many days. Day 3 already earns a free Save, and the
+ * 30 Nov 2026 audit found more Saves bought (117) than streaks ever reaching Day 3 (61) - 300 coins spent protecting
+ * 1-2 day streaks worth 20-30 coins a day. Held and earned Saves are unaffected.
+ */
+export const STREAK_SAVE_MIN_STREAK = 3;
+
+/**
+ * 0.60.0: is this an at-risk streak the player can still KEEP (3+ days - a Save or, for one missed day, the Rescue)?
+ * A 1-2 day streak that missed a day simply starts again today, so no surface calls it "at risk" or offers options.
+ */
+export function isKeepableAtRisk(v: { status: string; current: number }): boolean {
+  return v.status === "at_risk" && v.current >= STREAK_SAVE_MIN_STREAK;
+}
 export const STREAK_EMBER_DAY = 30;
 /** Finished drawings (any modes) that make a day count. */
 export const STREAK_DAY_DRAWINGS = 5;

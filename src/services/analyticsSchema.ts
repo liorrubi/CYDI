@@ -53,6 +53,7 @@ import {
   COIN_EARNED_SOURCES,
   COIN_SINKS,
   ECONOMY_MILESTONES,
+  RETURN_MILESTONES,
   GAMES_BUCKETS,
   NEXT_TARGETS,
   PLAYER_AGE_BUCKETS,
@@ -473,12 +474,25 @@ export type EventParamsMap = {
   // progression_milestone are EXACT (never sampled, durable ledger); coin_earned is
   // telemetry and covers only the sources no existing event carries.
   /** Every coin spend, from coinsStore.spendCoins - the sink is a required argument there. */
-  coin_spent: { coinSink: CoinSink; price: number; balanceBucket: BalanceBucket; gamesBucket: GamesBucket; playerAgeBucket: PlayerAgeBucket; spendOrdinal: SpendOrdinal };
+  // 0.60.0: a Streak Save purchase also carries the streak it protects (streakDay bucket of the current streak).
+  coin_spent: { coinSink: CoinSink; price: number; balanceBucket: BalanceBucket; gamesBucket: GamesBucket; playerAgeBucket: PlayerAgeBucket; spendOrdinal: SpendOrdinal; streakDay?: StreakDayBucket };
   /** Once-per-player progression points (category_unlocked once per paid category). categoryOrdinal is 0 except on category_unlocked. */
-  progression_milestone: { milestone: EconomyMilestone; categoryOrdinal: number; balanceBucket: BalanceBucket; gamesBucket: GamesBucket; playerAgeBucket: PlayerAgeBucket };
+  // 0.60.0: returned_d1 / returned_d7 also carry the interstitial arm (+ cell for a participant) and whether the player
+  // had the streak reminder on - so D1 / D7 can be read per experiment arm and per reminder choice.
+  progression_milestone: {
+    milestone: EconomyMilestone;
+    categoryOrdinal: number;
+    balanceBucket: BalanceBucket;
+    gamesBucket: GamesBucket;
+    playerAgeBucket: PlayerAgeBucket;
+    interstitialArm?: RewardInterstitialArm;
+    ifxCell?: InterstitialCellId;
+    reminderOn?: boolean;
+  };
   /** Coins from sources that are not a game completion (achievements, chests, daily prizes), summed per source per tick. */
   /** streakDay + streakRoute: 0.59.0, only on coinSource daily_streak rows, always together. */
-  coin_earned: { coinSource: CoinEarnedSource; amount: number; balanceBucket: BalanceBucket; streakDay?: StreakDayBucket; streakRoute?: StreakRoute };
+  // 0.60.0: a streak day's row also carries how many Streak Saves that day used (0..2).
+  coin_earned: { coinSource: CoinEarnedSource; amount: number; balanceBucket: BalanceBucket; streakDay?: StreakDayBucket; streakRoute?: StreakRoute; savesUsed?: number };
   /** A challenge was created and saved - from the discovery prompt or anywhere else,
    * so this doubles as the overall "challenges created" measure. */
   challenge_created: Record<string, never>;
@@ -586,10 +600,12 @@ export type RewardedAdFailureParams = {
   latency?: AdLatencyBucket;
 };
 
+/** 0.60.0: the player's lifetime Classic games at the checkpoint (both arms, optional). */
+type CheckpointExperience = { gamesBucket?: GamesBucket };
 export type InterstitialCheckpointParams =
-  | ({ arm: "control"; outcome: "control" | "suppressed"; gamesBetweenAds: number } & InterstitialIfxContext)
-  | ({ arm: "treatment"; outcome: "not_ready" | "shown" | "suppressed"; gamesBetweenAds: number } & InterstitialCheckpointDiag & InterstitialIfxContext)
-  | ({ arm: "treatment"; outcome: "show_failed"; gamesBetweenAds: number; reason: InterstitialFailureReason } & InterstitialCheckpointDiag & InterstitialIfxContext);
+  | ({ arm: "control"; outcome: "control" | "suppressed"; gamesBetweenAds: number } & InterstitialIfxContext & CheckpointExperience)
+  | ({ arm: "treatment"; outcome: "not_ready" | "shown" | "suppressed"; gamesBetweenAds: number } & InterstitialCheckpointDiag & InterstitialIfxContext & CheckpointExperience)
+  | ({ arm: "treatment"; outcome: "show_failed"; gamesBetweenAds: number; reason: InterstitialFailureReason } & InterstitialCheckpointDiag & InterstitialIfxContext & CheckpointExperience);
 
 export type AnalyticsEventName = keyof EventParamsMap;
 
@@ -931,31 +947,52 @@ const VALIDATORS: { [E in AnalyticsEventName]: Validator<E> } = {
   create_discovery_accepted: (p) => validateNoParams(p),
   challenge_created: (p) => validateNoParams(p),
   coin_spent: (p) => {
-    if (!isRecord(p) || !hasExactKeys(p, ["coinSink", "price", "balanceBucket", "gamesBucket", "playerAgeBucket", "spendOrdinal"])) return { valid: false };
+    if (!isRecord(p) || !hasKeysWithin(p, ["coinSink", "price", "balanceBucket", "gamesBucket", "playerAgeBucket", "spendOrdinal"], ["streakDay"])) return { valid: false };
     const { coinSink, price, balanceBucket, gamesBucket, playerAgeBucket, spendOrdinal } = p;
     if (!isOneOf(COIN_SINKS, coinSink) || !isIntInRange(price, 1, MAX_ECONOMY_COINS)) return { valid: false };
     if (!isOneOf(BALANCE_BUCKETS, balanceBucket) || !isOneOf(GAMES_BUCKETS, gamesBucket)) return { valid: false };
     if (!isOneOf(PLAYER_AGE_BUCKETS, playerAgeBucket) || !isOneOf(SPEND_ORDINALS, spendOrdinal)) return { valid: false };
-    return { valid: true, params: { coinSink, price, balanceBucket, gamesBucket, playerAgeBucket, spendOrdinal } };
+    const base = { coinSink, price, balanceBucket, gamesBucket, playerAgeBucket, spendOrdinal };
+    if (!("streakDay" in p)) return { valid: true, params: base };
+    // 0.60.0: only a Streak Save purchase carries the streak it protects.
+    if (coinSink !== "streak_save" || !isOneOf(STREAK_DAY_BUCKETS, p.streakDay)) return { valid: false };
+    return { valid: true, params: { ...base, streakDay: p.streakDay } };
   },
   progression_milestone: (p) => {
-    if (!isRecord(p) || !hasExactKeys(p, ["milestone", "categoryOrdinal", "balanceBucket", "gamesBucket", "playerAgeBucket"])) return { valid: false };
+    if (!isRecord(p) || !hasKeysWithin(p, ["milestone", "categoryOrdinal", "balanceBucket", "gamesBucket", "playerAgeBucket"], ["interstitialArm", "ifxCell", "reminderOn"])) {
+      return { valid: false };
+    }
     const { milestone, categoryOrdinal, balanceBucket, gamesBucket, playerAgeBucket } = p;
     if (!isOneOf(ECONOMY_MILESTONES, milestone)) return { valid: false };
     // 1..64 on category_unlocked (the nth paid category), 0 on every other milestone.
     if (milestone === "category_unlocked" ? !isIntInRange(categoryOrdinal, 1, 64) : categoryOrdinal !== 0) return { valid: false };
     if (!isOneOf(BALANCE_BUCKETS, balanceBucket) || !isOneOf(GAMES_BUCKETS, gamesBucket) || !isOneOf(PLAYER_AGE_BUCKETS, playerAgeBucket)) return { valid: false };
-    return { valid: true, params: { milestone, categoryOrdinal: categoryOrdinal as number, balanceBucket, gamesBucket, playerAgeBucket } };
+    const base = { milestone, categoryOrdinal: categoryOrdinal as number, balanceBucket, gamesBucket, playerAgeBucket };
+    const hasContext = "interstitialArm" in p || "ifxCell" in p || "reminderOn" in p;
+    if (!hasContext) return { valid: true, params: base };
+    // 0.60.0: only the two return milestones carry context - the arm and the reminder choice always, the cell only for
+    // an experiment participant (never with arm "none").
+    if (!isOneOf(RETURN_MILESTONES, milestone) || !isOneOf(REWARD_INTERSTITIAL_ARMS, p.interstitialArm) || !isBoolean(p.reminderOn)) return { valid: false };
+    if ("ifxCell" in p && (!isOneOf(INTERSTITIAL_CELL_IDS, p.ifxCell) || p.interstitialArm === "none")) return { valid: false };
+    return {
+      valid: true,
+      params: { ...base, interstitialArm: p.interstitialArm, reminderOn: p.reminderOn, ...("ifxCell" in p ? { ifxCell: p.ifxCell as InterstitialCellId } : {}) },
+    };
   },
   coin_earned: (p) => {
-    if (!isRecord(p) || !hasKeysWithin(p, ["coinSource", "amount", "balanceBucket"], ["streakDay", "streakRoute"])) return { valid: false };
+    if (!isRecord(p) || !hasKeysWithin(p, ["coinSource", "amount", "balanceBucket"], ["streakDay", "streakRoute", "savesUsed"])) return { valid: false };
     const { coinSource, amount, balanceBucket } = p;
     if (!isOneOf(COIN_EARNED_SOURCES, coinSource) || !isIntInRange(amount, 1, MAX_ECONOMY_COINS) || !isOneOf(BALANCE_BUCKETS, balanceBucket)) return { valid: false };
-    const hasStreak = "streakDay" in p || "streakRoute" in p;
+    const hasStreak = "streakDay" in p || "streakRoute" in p || "savesUsed" in p;
     if (!hasStreak) return { valid: true, params: { coinSource, amount, balanceBucket } };
     // A streak day's row only: both fields, both from their closed lists.
     if (coinSource !== "daily_streak" || !isOneOf(STREAK_DAY_BUCKETS, p.streakDay) || !isOneOf(STREAK_ROUTES, p.streakRoute)) return { valid: false };
-    return { valid: true, params: { coinSource, amount, balanceBucket, streakDay: p.streakDay, streakRoute: p.streakRoute } };
+    // 0.60.0: optional, only on a streak day's row (Saves that day used, 0..2).
+    if ("savesUsed" in p && !isIntInRange(p.savesUsed, 0, 2)) return { valid: false };
+    return {
+      valid: true,
+      params: { coinSource, amount, balanceBucket, streakDay: p.streakDay, streakRoute: p.streakRoute, ...("savesUsed" in p ? { savesUsed: p.savesUsed as number } : {}) },
+    };
   },
   play_store_cta_shown: (p) => validatePlayStoreEvent(p),
   play_store_click: (p) => validatePlayStoreEvent(p),
@@ -1167,7 +1204,8 @@ function validateInterstitialCheckpoint(p: unknown): ValidationResult<"interstit
   const base = ["arm", "outcome", "gamesBetweenAds"];
   const failed = outcome === "show_failed";
   // Diagnostics belong to the treatment arm only (a control opportunity loads and shows nothing).
-  const optional: readonly string[] = arm === "treatment" ? [...CHECKPOINT_DIAG_KEYS, ...IFX_CONTEXT_KEYS] : IFX_CONTEXT_KEYS;
+  // 0.60.0: both arms may carry the player's lifetime Classic games bucket (abandonment by experience).
+  const optional: readonly string[] = arm === "treatment" ? [...CHECKPOINT_DIAG_KEYS, ...IFX_CONTEXT_KEYS, "gamesBucket"] : [...IFX_CONTEXT_KEYS, "gamesBucket"];
   if (!hasKeysWithin(p, failed ? [...base, "reason"] : base, optional)) return { valid: false };
   const ifx = validateIfxContext(p);
   if (ifx === null) return { valid: false };
@@ -1181,6 +1219,8 @@ function validateInterstitialCheckpoint(p: unknown): ValidationResult<"interstit
   }
   // A not-ready cause explains exactly the not_ready outcome.
   if ("notReadyCause" in p && outcome !== "not_ready") return { valid: false };
+  if (!optionalField(p, "gamesBucket", (v) => isOneOf(GAMES_BUCKETS, v))) return { valid: false };
+  const experience = "gamesBucket" in p ? { gamesBucket: p.gamesBucket as GamesBucket } : {};
   const diag: InterstitialCheckpointDiag = {};
   if ("attempt" in p) diag.attempt = p.attempt as 1 | 2;
   if ("code" in p) diag.code = p.code as number;
@@ -1188,9 +1228,9 @@ function validateInterstitialCheckpoint(p: unknown): ValidationResult<"interstit
   if ("latency" in p) diag.latency = p.latency as AdLatencyBucket;
   if (failed) {
     if (!isInterstitialFailureReason(p.reason)) return { valid: false };
-    return { valid: true, params: { arm: "treatment", outcome, gamesBetweenAds, reason: p.reason, ...diag, ...ifx } };
+    return { valid: true, params: { arm: "treatment", outcome, gamesBetweenAds, reason: p.reason, ...diag, ...ifx, ...experience } };
   }
-  return { valid: true, params: { arm, outcome, gamesBetweenAds, ...diag, ...ifx } as InterstitialCheckpointParams };
+  return { valid: true, params: { arm, outcome, gamesBetweenAds, ...diag, ...ifx, ...experience } as InterstitialCheckpointParams };
 }
 
 /** shape_completed and its SEO-practice twin: one contract, so the two can never drift apart. */

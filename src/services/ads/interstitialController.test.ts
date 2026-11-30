@@ -178,7 +178,13 @@ function playRounds(n: number): (Promise<void> | null)[] {
   return results;
 }
 
-const checkpoints = () => tracked.filter((t) => t.name === "interstitial_checkpoint").map((t) => t.params);
+// 0.60.0: every checkpoint also carries the lifetime gamesBucket - asserted on its own (see the 0.60.0 tests below), so
+// the older exact-shape assertions stay about the fields they were written for.
+const withoutExperience = (p: unknown) => {
+  const { gamesBucket: _experience, ...rest } = p as Record<string, unknown>;
+  return rest;
+};
+const checkpoints = () => tracked.filter((t) => t.name === "interstitial_checkpoint").map((t) => withoutExperience(t.params));
 const persisted = () => parseInterstitialState(storage.raw());
 
 // --- Symmetry / cap -----------------------------------------------------------------
@@ -1438,4 +1444,68 @@ test("0.58.0 defer: control is deferred the same way (symmetric across arms); no
   completeRound();
   runInterstitialCheckpoint();
   assert.deepEqual(checkpoints().map((c) => c.outcome), ["control"]);
+});
+
+// --- 0.60.0: new-player grace + lifetime experience on checkpoints ---------------------------------------------------
+
+function resetWith(opts: { lifetime: () => number; grace: () => number; id?: string | null }) {
+  tracked = [];
+  storage = memoryStorage();
+  installation = opts.id === undefined ? TREATMENT_ID : opts.id;
+  _resetInterstitialControllerForTests({
+    track: (name, params) => tracked.push({ name, params: params as Record<string, unknown> }),
+    storage,
+    ifxStorage: ifxStore,
+    sessionId: () => session,
+    installationId: () => installation,
+    lifetimeGames: opts.lifetime,
+    graceGames: opts.grace,
+  });
+}
+
+const rawCheckpoints = () => tracked.filter((t) => t.name === "interstitial_checkpoint").map((t) => t.params);
+
+test("0.60.0 grace: below the remote threshold no game counts toward the cadence - in BOTH arms - and nothing loads", () => {
+  for (const id of [TREATMENT_ID, CONTROL_ID]) {
+    let lifetime = 0;
+    resetWith({ lifetime: () => lifetime, grace: () => 10, id });
+    const loadsBefore = ad.calls.load;
+    // Games 1..9 (lifetime 1..9) are inside the grace: no checkpoint, no preload.
+    for (let i = 0; i < 9; i++) {
+      lifetime++;
+      completeRound();
+      assert.equal(runInterstitialCheckpoint(), null);
+    }
+    assert.equal(rawCheckpoints().length, 0, `${id}: no checkpoint inside the grace`);
+    assert.equal(ad.calls.load, loadsBefore, "no preload inside the grace");
+    // From game 10 the ordinary cadence (7) starts counting: the first checkpoint is the 7th game after the grace.
+    for (let i = 0; i < 6; i++) {
+      lifetime++;
+      completeRound();
+      runInterstitialCheckpoint();
+    }
+    assert.equal(rawCheckpoints().length, 0);
+    lifetime++;
+    completeRound();
+    runInterstitialCheckpoint();
+    assert.equal(rawCheckpoints().length, 1, `${id}: first checkpoint at lifetime game 16 (10 + 7 - 1)`);
+  }
+});
+
+test("0.60.0 grace OFF (absent config = 0): exactly the 0.59 cadence, whatever the lifetime count", () => {
+  resetWith({ lifetime: () => 0, grace: () => 0 });
+  playRounds(7);
+  assert.equal(rawCheckpoints().length, 1);
+});
+
+test("0.60.0 every checkpoint carries the lifetime gamesBucket label, valid by the shared schema", () => {
+  const cases: [number, string][] = [[3, "0_9"], [12, "10_24"], [40, "25_49"], [60, "50_99"], [120, "100_249"], [400, "250_plus"]];
+  for (const [lifetime, label] of cases) {
+    resetWith({ lifetime: () => lifetime, grace: () => 0 });
+    playRounds(7);
+    const [cp] = rawCheckpoints();
+    assert.equal(cp.gamesBucket, label);
+    assert.equal(validateEventParams("interstitial_checkpoint", cp).valid, true);
+  }
+  assert.equal(validateEventParams("interstitial_checkpoint", { arm: "control", outcome: "control", gamesBetweenAds: 7, gamesBucket: "12" }).valid, false, "only a label");
 });

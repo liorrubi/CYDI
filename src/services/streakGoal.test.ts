@@ -68,7 +68,7 @@ test("streak: the first completion of a day pays its coins once; a retry the sam
   assert.equal(getCoins(), 20, "no second payment");
   await flush();
   const earned = sent.filter((s) => s.name === "coin_earned").map((s) => s.params);
-  assert.deepEqual(earned, [{ coinSource: "daily_streak", amount: 20, balanceBucket: "0_99", streakDay: "1", streakRoute: "daily" }]);
+  assert.deepEqual(earned, [{ coinSource: "daily_streak", amount: 20, balanceBucket: "0_99", streakDay: "1", streakRoute: "daily", savesUsed: 0 }]);
 });
 
 test("streak: survives a reload (it lives in the save) and continues the next Israel day", () => {
@@ -110,11 +110,18 @@ test("streak: Day 3 milestone is reported once per player; Day 30 grants the Emb
 
 test("Streak Save: 300 coins, at most 2 held, never spends on failure", () => {
   fresh(650);
+  // 0.60.0: bought only for a streak of 3+ days.
+  updateSaveData((d) => {
+    d.progress.drawingStreak = { lastDay: "2026-10-08", current: 3, best: 3, saves: 0, emberGranted: false };
+  });
   assert.equal(buyStreakSave(), "bought");
   assert.equal(buyStreakSave(), "bought");
   assert.equal(getCoins(), 50);
   assert.equal(buyStreakSave(), "full");
   fresh(299);
+  updateSaveData((d) => {
+    d.progress.drawingStreak = { lastDay: "2026-10-08", current: 4, best: 4, saves: 0, emberGranted: false };
+  });
   assert.equal(buyStreakSave(), "insufficient_coins");
   assert.equal(getCoins(), 299);
   assert.equal(getStreakView().saves, 0);
@@ -209,7 +216,7 @@ test("activity streak (store): mixed modes reach 5 drawings; one payment with ro
   await flush();
   assert.deepEqual(
     sent.filter((s) => s.name === "coin_earned").map((s) => s.params),
-    [{ coinSource: "daily_streak", amount: 20, balanceBucket: "0_99", streakDay: "1", streakRoute: "other" }],
+    [{ coinSource: "daily_streak", amount: 20, balanceBucket: "0_99", streakDay: "1", streakRoute: "other", savesUsed: 0 }],
   );
   assert.equal(getStreakView(il("2026-10-10")).drawings, 8, "the Daily drawing counted as one more, nothing paid");
   assert.equal(getStreakView(il("2026-10-11")).drawings, 0, "a new Israel day starts from 0");

@@ -25,7 +25,7 @@
 
 /** Shown at the top of the policy. Update both when the policy text changes materially. */
 export const PRIVACY_EFFECTIVE_DATE = "14 July 2026";
-export const PRIVACY_LAST_UPDATED = "8 October 2026";
+export const PRIVACY_LAST_UPDATED = "30 November 2026";
 
 /**
  * The policy body: everything between the page title and the closing copyright
@@ -49,7 +49,7 @@ export const PRIVACY_POLICY_HTML = `
 </p>
 <ul class="status-text privacy-list">
   <li>Your game progress, scores, achievements, unlocked shapes, categories, ink colors, and pen skins.</li>
-  <li>Your settings: difficulty level, sound preference, and selected pen.</li>
+  <li>Your settings: difficulty level, sound preference, selected pen, and (Android app) whether the optional streak reminder is on.</li>
   <li>Any challenges you create in the game.</li>
   <li>
     An anonymous player ID that is randomly generated on your device the first time you play and is not
@@ -65,6 +65,13 @@ export const PRIVACY_POLICY_HTML = `
   This on-device data is not automatically sent to us. Clearing your browser/app data, switching devices,
   or reinstalling can erase it. On Android, your device may include it in your own Google account backup.
   You can also move it yourself using the in-game Backup &amp; Transfer code feature.
+</p>
+<p class="status-text">
+  <strong>Optional streak reminder (Android app).</strong> If you choose to turn it on, the app asks Android for
+  permission to show notifications and then schedules at most one local reminder a day on your device. The reminder
+  is created and shown entirely on your device: nothing is sent to us or to anyone else to deliver it, and it uses no
+  push service or notification token. It is off unless you turn it on, and you can turn it off at any time in
+  Settings or in Android’s notification settings.
 </p>
 
 <h3>Information sent to our servers</h3>
@@ -135,7 +142,10 @@ export const PRIVACY_POLICY_HTML = `
   game or reward paid, what coins were spent on and that item’s in-game price, progress milestones such as
   unlocking a category, and your coin balance, number of games played and days since you started playing
   as <strong>ranges</strong> (for example “1,000–2,500 coins”) — never your exact coin balance. The
-  days-since-you-started range is calculated on your device; the start date itself is never sent. When a
+  days-since-you-started range is calculated on your device; the start date itself is never sent. We also record,
+  once each, that you played again on the first and on the seventh day after you first opened the game (with the ad
+  test group you are in and whether the streak reminder was on), whether you turned the optional streak reminder on
+  or declined it, and, for a Streak Save, the streak length as a range. When a
   bonus-Coins rewarded ad is offered, we also record whether an ad was available and how the offer relates to
   your next unlock, again as ranges. When a rewarded ad offers a premium-Ink trial instead, we record which ink
   was offered and the trial’s steps (granted, first used, finished, each time more plays were added by watching

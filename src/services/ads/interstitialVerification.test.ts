@@ -65,6 +65,7 @@ import {
   type InterstitialExperimentSpec,
 } from "./interstitialConfigSchema";
 import { validateEventParams, type AnalyticsEventName } from "../analyticsSchema";
+import { GAMES_BUCKETS } from "../economyBuckets";
 import type { ApiResponse } from "../nativeApi";
 
 // --- Shared fixtures ------------------------------------------------------------------------------
@@ -463,14 +464,18 @@ test("F: no bucket value and no installationId is emitted - params of every ifx-
   const sim = await simulateWith({ installation: id, servedBody: { ...PROD_BASE, experiments: { interstitial: spec } }, sessions: [20, 20], mode: "ready", continueGames: true });
   assert.equal(sim.participation, "cell");
   const ALLOWED_KEYS: Record<string, string[]> = {
-    interstitial_checkpoint: ["arm", "outcome", "gamesBetweenAds", "attempt", "code", "latency", "notReadyCause", "reason", "ifxCell", "ifxVersion", "ifxCap"],
+    // 0.60.0 gamesBucket: the lifetime Classic games LABEL ("0_9" .. "250_plus", economyBuckets GAMES_BUCKETS) - a
+    // closed enum shared with the economy events, never an assignment-hash bucket (checked below).
+    interstitial_checkpoint: ["arm", "outcome", "gamesBetweenAds", "attempt", "code", "latency", "notReadyCause", "reason", "ifxCell", "ifxVersion", "ifxCap", "gamesBucket"],
     interstitial_continuation: ["arm", "outcome", "gamesBetweenAds", "ifxCell", "ifxVersion", "ifxCap"],
   };
   const seen = new Set<string>();
   for (const t of sim.tracked) {
     const json = JSON.stringify(t.params);
     assert.ok(!json.includes(id), `${t.name}: installation id leaked`);
-    assert.ok(!/bucket|installation/i.test(Object.keys(t.params).join(",")), `${t.name}: key names`);
+    const keys = Object.keys(t.params).filter((k) => !(t.name === "interstitial_checkpoint" && k === "gamesBucket"));
+    assert.ok(!/bucket|installation/i.test(keys.join(",")), `${t.name}: key names`);
+    if ("gamesBucket" in t.params) assert.ok((GAMES_BUCKETS as readonly string[]).includes(String(t.params.gamesBucket)), `${t.name}: gamesBucket is a label`);
     if (ALLOWED_KEYS[t.name]) for (const k of Object.keys(t.params)) assert.ok(ALLOWED_KEYS[t.name].includes(k), `${t.name}: unexpected key ${k}`);
     // numeric ifx values are the version / cap only, never a 0..9999 bucket
     for (const [k, v] of Object.entries(t.params)) if (typeof v === "number" && k.startsWith("ifx")) assert.ok(v <= IFX_MAX_CAP || v === 1, `${t.name}.${k}=${v}`);

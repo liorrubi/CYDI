@@ -284,6 +284,10 @@ export function markTutorialSeen(step: RunTutorialStep): void {
 export function skipTutorial(): void {
   writeRuns((s) => ({ ...s, tutorial: { ...s.tutorial, skipped: true, introSeen: true } }));
 }
+/** The first-use tutorial (shown once, before the first run) was played to the end. */
+export function completeTutorial(): void {
+  writeRuns((s) => ({ ...s, tutorial: { ...s.tutorial, introSeen: true } }));
+}
 export function replayTutorial(): void {
   writeRuns((s) => ({ ...s, tutorial: { introSeen: false, skipped: false, seen: [] } }));
 }

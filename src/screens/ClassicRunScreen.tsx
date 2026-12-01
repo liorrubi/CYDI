@@ -43,9 +43,9 @@ import {
   type RunState, type StoredDrawing,
 } from "../runs/runEngine";
 import {
-  canOfferMultiplier, commitScoredRound, endActiveRun, getRunsSave, grantContinue, grantMultiplier, hasActiveRun, markResultFxPlayed, markTutorialSeen,
-  patchPending, popAchievementBanner, replayTutorial, reportRoundStarted, resolveOutOfHearts, settleRunCredits, skipTutorial, startNewRun, startNextRound,
-  type ClassicRunsSave, type RunTutorialStep,
+  canOfferMultiplier, commitScoredRound, completeTutorial, endActiveRun, getRunsSave, grantContinue, grantMultiplier, hasActiveRun, markResultFxPlayed,
+  patchPending, popAchievementBanner, reportRoundStarted, resolveOutOfHearts, settleRunCredits, skipTutorial, startNewRun, startNextRound,
+  type ClassicRunsSave,
 } from "../runs/runStore";
 import "../styles/classicRuns.css";
 
@@ -77,17 +77,6 @@ function popLastSegment(p: DrawingPath): DrawingPath | null {
 const stored = (p: DrawingPath | null) => (p ? { points: p.points, breaks: p.breaks ?? [] } : null);
 
 const PRICES = CONTINUE.prices.join(", then ");
-const TUTORIAL_TEXT: Record<RunTutorialStep, string> = {
-  memorize: "Look closely - the shape disappears when the bar runs out.",
-  draw: "Now draw it from memory, then tap Done.",
-  hit: `${HIT_THRESHOLD}% or more is a Hit. Below ${HIT_THRESHOLD}% costs a heart. You start with ${START_HEARTS} hearts.`,
-  heal: `${HEAL_EVERY} Hits in a row win a heart back, up to ${MAX_HEARTS}. The small bar under your hearts counts the streak - a miss resets only that bar.`,
-  harder: "Nice! Shapes get harder as your Hits grow. After a miss, the next one is easier.",
-  coins: `Coins come from the gold flags on your track: +15 at 5 Hits, +30 at 10, +45 at 15, up to +90 at 30, then +${MILESTONE_AFTER_30.coins} every ${MILESTONE_AFTER_30.every}. Shapes from your Classic map also pay when you complete or improve them.`,
-  milestone: "Coin flag reached! Every Hit in the run moves you along the track. A miss never moves you back.",
-  continue: `Out of hearts? You can continue up to ${MAX_CONTINUES} times a run for +${CONTINUE.hearts} hearts: watch an ad, or use ${PRICES} coins.`,
-  best: "Your score is your Hits. Runs that used a Continue show ↻. Your clean best counts only runs without one.",
-};
 
 // ---------------- small drawn icons (no emoji in the run chrome) ----------------
 const HEART_PATH = "M12 21s-7.5-4.6-10-9.2C.3 8.6 2 4.5 5.8 4c2.3-.3 4.2 1 6.2 3.3C14 5 15.9 3.7 18.2 4 22 4.5 23.7 8.6 22 11.8 19.5 16.4 12 21 12 21z";
@@ -124,23 +113,28 @@ export default function ClassicRunScreen({ onNavigate }: Props) {
 
   const refresh = useCallback((next?: ClassicRunsSave) => setSt(next ?? getRunsSave()), []);
   const run = st.run;
-  const tutorialOn = !st.tutorial.skipped;
-  const showStep = (s: RunTutorialStep) => tutorialOn && !st.tutorial.seen.includes(s);
-  const coach = (s: RunTutorialStep) => (showStep(s) ? <Coach step={s} onOk={() => { markTutorialSeen(s); refresh(); }} onSkip={() => { skipTutorial(); refresh(); }} /> : null);
+  // First-use tutorial: a short visual walkthrough before the very first run (never in the middle of play).
+  // "replay" is the same walkthrough opened from How to play; it never starts or changes a run.
+  const [tour, setTour] = useState<null | "first" | "replay">(null);
 
   function startRun() {
     primeAudioContext();
     refresh(startNewRun());
     setView("run");
   }
+  function beginRun() {
+    const s = getRunsSave();
+    if (!s.tutorial.introSeen && !s.tutorial.skipped) setTour("first");
+    else startRun();
+  }
   function requestNewRun() {
     const cur = getRunsSave();
     if (hasActiveRun(cur)) {
       setConfirm({
         title: "Start a new run?", body: `Your current run (${cur.run!.hits} hits) ends here. Everything it earned is kept.`,
-        keep: "Keep my current run", leave: "End it and start new", onLeave: startRun,
+        keep: "Keep my current run", leave: "End it and start new", onLeave: beginRun,
       });
-    } else startRun();
+    } else beginRun();
   }
   function endRunNow() {
     endActiveRun();
@@ -214,37 +208,40 @@ export default function ClassicRunScreen({ onNavigate }: Props) {
   return (
     <div className="screen runs-screen">
       {view === "start" && (
-        <StartScreen st={st} onStart={requestNewRun} onResume={() => setView("run")} onHelp={() => setHelp(true)} onSkipTutorial={() => { skipTutorial(); refresh(); }}
+        <StartScreen st={st} onStart={requestNewRun} onResume={() => setView("run")} onHelp={() => setHelp(true)}
           onAchievements={() => onNavigate(toAchievements(toClassicRuns()))} onHome={goHome} wallet={wallet} />
       )}
 
       {view === "run" && run && (
         <>
-          {run.ui !== "summary" && <Hud run={run} st={st} onHome={() => setView("start")} help={helpButton} />}
+          {run.ui !== "summary" && <Hud run={run} st={st} wallet={wallet} onHome={() => setView("start")} help={helpButton} />}
           {run.ui === "round" && run.pending && (
             <RoundScreen key={`${run.runId}-${run.round}`} run={run} onScored={(attempt, score) => refresh(commitScoredRound(score, attempt))} onEnd={requestEndRun}
-              setPeeking={setPeeking} coach={coach} />
+              setPeeking={setPeeking} />
           )}
           {run.ui === "result" && run.lastResult && (
             <ResultScreen key={`res-${run.runId}-${run.lastCommittedRound}`} run={run} onNext={nextFromResult} onEnd={requestEndRun}
-              capReached={st.today.milestoneCoins >= DAILY_MILESTONE_CAP}
-              coach={(() => {
-                const r = run.lastResult!;
-                const step: RunTutorialStep | null = showStep("hit") ? "hit" : showStep("milestone") && r.celebrate ? "milestone" : showStep("harder") && run.hits >= 3 ? "harder" : showStep("heal") && run.round >= 2 ? "heal" : showStep("coins") && r.record.coins > 0 ? "coins" : null;
-                return step ? coach(step) : null;
-              })()} />
+              capReached={st.today.milestoneCoins >= DAILY_MILESTONE_CAP} />
           )}
           {run.ui === "over" && (
-            <ContinueScreen run={run} wallet={wallet} onAd={() => doContinue(false)} onCoins={() => doContinue(true)} onEnd={endRunNow} coach={coach("continue")} />
+            <ContinueScreen run={run} wallet={wallet} onAd={() => doContinue(false)} onCoins={() => doContinue(true)} onEnd={endRunNow} />
           )}
           {run.ui === "summary" && (
-            <SummaryScreen key={`sum-${run.runId}`} st={st} wallet={wallet} hasBanner={!!banner} onMultiplier={claimMultiplier} onAgain={startRun} onHome={goHome} coach={coach("best")} />
+            <SummaryScreen key={`sum-${run.runId}`} st={st} wallet={wallet} hasBanner={!!banner} onMultiplier={claimMultiplier} onAgain={startRun} onHome={goHome} />
           )}
         </>
       )}
 
       {view === "run" && banner && <RunAchievementBanner id={banner} onCollected={() => { popAchievementBanner(banner); refresh(); }} />}
-      {help && <HowToPlay onClose={() => setHelp(false)} onReplay={() => { replayTutorial(); refresh(); setHelp(false); }} />}
+      {help && <HowToPlay onClose={() => setHelp(false)} onReplay={() => { setHelp(false); setTour("replay"); }} />}
+      {tour && (
+        <Tour
+          mode={tour}
+          onFinish={() => { setTour(null); if (tour === "first") { completeTutorial(); startRun(); } }}
+          onSkip={() => { setTour(null); if (tour === "first") { skipTutorial(); startRun(); } }}
+          onClose={() => setTour(null)}
+        />
+      )}
       {confirm && <ConfirmDialog c={confirm} onKeep={() => setConfirm(null)} onLeave={() => { const c = confirm; setConfirm(null); c.onLeave(); }} />}
     </div>
   );
@@ -264,7 +261,7 @@ function SoundButton() {
   );
 }
 
-function Hud({ run, st, onHome, help }: { run: RunState; st: ClassicRunsSave; onHome: () => void; help: ReactNode }) {
+function Hud({ run, st, wallet, onHome, help }: { run: RunState; st: ClassicRunsSave; wallet: number; onHome: () => void; help: ReactNode }) {
   const delta: -1 | 0 | 1 | 2 = run.ui === "round" && run.justContinued ? 2 : run.ui === "result" ? run.lastResult?.heartDelta ?? 0 : 0;
   const animKey = `${run.lastCommittedRound}-${run.justContinued}-${run.continuesUsed}`;
   const left = continuesLeft(run);
@@ -281,17 +278,50 @@ function Hud({ run, st, onHome, help }: { run: RunState; st: ClassicRunsSave; on
       </div>
       <div className="rn-lives">
         <Hearts count={run.hearts} delta={delta} animKey={animKey} />
-        <HealProgress streak={run.healStreak} full={run.hearts >= MAX_HEARTS} />
+        <div className="rn-lives-sub">
+          <HealProgress streak={run.healStreak} full={run.hearts >= MAX_HEARTS} />
+          <span className="rn-cont-chip" title={`${left} Continue${left === 1 ? "" : "s"} left this run`} aria-label={`${left} Continues left`}>
+            ↻ {left}
+          </span>
+        </div>
       </div>
       <MilestoneTrack hits={run.hits} collected={run.milestoneCoins} capReached={st.today.milestoneCoins >= DAILY_MILESTONE_CAP} />
+      <WalletChip coins={wallet} />
       <div className="rn-tools">
-        <span className="rn-cont-chip" title={`${left} Continue${left === 1 ? "" : "s"} left this run`} aria-label={`${left} Continues left`}>
-          ↻ {left}
-        </span>
         <SoundButton />
         {help}
       </div>
     </header>
+  );
+}
+
+/** The player's whole coin balance (every mode), live: it changes the moment coins are credited or spent.
+ *  Deliberately a different object from the run's own earnings ("+45 this run") and the next flag ("+45" on the track). */
+function WalletChip({ coins }: { coins: number }) {
+  const prev = useRef(coins);
+  const [change, setChange] = useState<{ key: number; delta: number } | null>(null);
+  useEffect(() => {
+    const delta = coins - prev.current;
+    prev.current = coins;
+    if (delta === 0) return;
+    setChange({ key: Date.now(), delta });
+    const t = window.setTimeout(() => setChange(null), 1500);
+    return () => window.clearTimeout(t);
+  }, [coins]);
+  const dir = change ? (change.delta > 0 ? " up" : " down") : "";
+  return (
+    <span className={`rn-wallet-chip${dir}`} title="Your wallet: all your coins">
+      <CoinIcon />
+      <span className="rn-wallet-text">
+        <small>Wallet</small>
+        <b>{coins}</b>
+      </span>
+      {change && (
+        <span key={change.key} className={`rn-wallet-float${dir}`} aria-hidden="true">
+          {change.delta > 0 ? `+${change.delta}` : `−${-change.delta}`}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -304,8 +334,9 @@ function MilestoneTrack({ hits, collected, capReached, compact = false }: { hits
     <div className={`rn-track${capReached ? " capped" : ""}${compact ? " compact" : ""}`}
       aria-label={capReached ? "Daily coin limit reached - the run goes on for your best" : `${left} more ${left === 1 ? "hit" : "hits"} to +${m.coins} coins`}>
       {collected !== undefined && !compact && (
-        <span className="rn-track-bank" title="Milestone coins this run">
-          <CoinIcon /> {collected}
+        <span className="rn-track-bank" title="Coins this run has earned at its flags">
+          <b>+{collected}</b>
+          <small>this run</small>
         </span>
       )}
       <span className="rn-track-rail" aria-hidden="true">
@@ -361,9 +392,8 @@ function HealProgress({ streak, full }: { streak: number; full: boolean }) {
 }
 
 // ---------------- round: memorize, draw ----------------
-function RoundScreen({ run, onScored, onEnd, coach, setPeeking }: {
-  run: RunState; onScored: (attempt: StoredDrawing, score: number) => void; onEnd: () => void;
-  coach: (s: RunTutorialStep) => ReactNode; setPeeking: (b: boolean) => void;
+function RoundScreen({ run, onScored, onEnd, setPeeking }: {
+  run: RunState; onScored: (attempt: StoredDrawing, score: number) => void; onEnd: () => void; setPeeking: (b: boolean) => void;
 }) {
   const pending = run.pending!;
   const shape = shapeById(pending.shapeId);
@@ -455,7 +485,6 @@ function RoundScreen({ run, onScored, onEnd, coach, setPeeking }: {
   const peekStyle = { "--rn-peek-ms": `${initial.remaining}ms`, "--rn-peek-from": `${pending.peekMs ? initial.remaining / pending.peekMs : 1}` } as CSSProperties;
   return (
     <div className={`rn-play is-${phase}`}>
-      <div className="rn-coach-slot top">{phase === "peek" && coach("memorize")}{phase === "draw" && coach("draw")}</div>
       <div className="rn-stage">
         <div className={`rn-paper rn-canvas is-${phase}`}>
           {phase === "peek" && <span className="rn-peekbar" style={peekStyle} aria-hidden="true" />}
@@ -477,8 +506,6 @@ function RoundScreen({ run, onScored, onEnd, coach, setPeeking }: {
         </div>
       </div>
       <aside className="rn-side">
-        {/* desktop: the tutorial card sits beside the canvas so it never pushes the canvas below the fold */}
-        <div className="rn-coach-slot side">{phase === "peek" && coach("memorize")}{phase === "draw" && coach("draw")}</div>
         <div className="rn-phase" aria-live="polite">
           <h2 className="rn-phase-title">{phase === "peek" ? "Memorize" : phase === "draw" ? "Draw it" : "Scoring…"}</h2>
           <p className="rn-phase-hint">
@@ -487,7 +514,8 @@ function RoundScreen({ run, onScored, onEnd, coach, setPeeking }: {
         </div>
         {initial.resumed && phase === "draw" && <p className="rn-note">Resumed where you left off - same shape, same strokes, no second look.</p>}
         {showDebug && <p className="rn-debug">{shape.name} · T{pending.tier} · {pending.type} · level {difficultyFor(run.hits).toFixed(2)}</p>}
-        <div className="rn-actions">
+        {/* phones: a bar pinned to the bottom edge, so Done is always on screen */}
+        <div className="rn-actions rn-dock">
           <button className="rn-btn rn-btn-primary" disabled={phase !== "draw" || !hasInk} onClick={done}>Done</button>
           <button className="rn-btn rn-btn-quiet" disabled={phase !== "draw" || !hasInk} onClick={undo}>Undo</button>
         </div>
@@ -498,7 +526,7 @@ function RoundScreen({ run, onScored, onEnd, coach, setPeeking }: {
 }
 
 // ---------------- result ----------------
-function ResultScreen({ run, onNext, onEnd, coach, capReached }: { run: RunState; onNext: () => void; onEnd: () => void; coach: ReactNode; capReached: boolean }) {
+function ResultScreen({ run, onNext, onEnd, capReached }: { run: RunState; onNext: () => void; onEnd: () => void; capReached: boolean }) {
   const last = run.lastResult!;
   const fxKey = `${run.runId}-${run.lastCommittedRound}`;
   // Sound + celebration play once per round: not again after a refresh, Pause/Resume or a re-mount.
@@ -528,7 +556,6 @@ function ResultScreen({ run, onNext, onEnd, coach, capReached }: { run: RunState
         <figcaption>{shape.name}</figcaption>
       </figure>
       <header className="rn-result-head">
-        {coach}
         <div className={`rn-verdict ${hit ? "hit" : "miss"}`}>
           <span className="rn-verdict-word">{hit ? "Hit" : "Miss"}</span>
           <span className="rn-verdict-score">{last.record.score}<small>%</small></span>
@@ -552,7 +579,9 @@ function ResultScreen({ run, onNext, onEnd, coach, capReached }: { run: RunState
           })}
         </ul>
         {!out && !capReached && <MilestoneTrack hits={run.hits} capReached={false} compact />}
-        <button className={`rn-btn ${out ? "rn-btn-run" : "rn-btn-primary"} rn-btn-big`} autoFocus onClick={onNext}>{out ? "Out of hearts" : "Next round"}</button>
+        <div className="rn-cta rn-dock">
+          <button className={`rn-btn ${out ? "rn-btn-run" : "rn-btn-primary"} rn-btn-big`} autoFocus onClick={onNext}>{out ? "Out of hearts" : "Next round"}</button>
+        </div>
         {!out && <button className="rn-link" onClick={onEnd}>End run</button>}
       </section>
     </div>
@@ -595,7 +624,7 @@ function Celebration({ hits, celebrate, newBest, coins }: { hits: number; celebr
 }
 
 // ---------------- continue ----------------
-function ContinueScreen({ run, wallet, onAd, onCoins, onEnd, coach }: { run: RunState; wallet: number; onAd: () => Promise<string | undefined>; onCoins: () => void; onEnd: () => void; coach: ReactNode }) {
+function ContinueScreen({ run, wallet, onAd, onCoins, onEnd }: { run: RunState; wallet: number; onAd: () => Promise<string | undefined>; onCoins: () => void; onEnd: () => void }) {
   const price = continuePrice(run);
   const n = run.continuesUsed + 1;
   const adOn = (isAndroidApp() || adPreview()) && isRunContinueAdOn();
@@ -614,7 +643,6 @@ function ContinueScreen({ run, wallet, onAd, onCoins, onEnd, coach }: { run: Run
   const canPay = wallet >= price;
   return (
     <div className="rn-panel rn-continue">
-      {coach}
       <div className="rn-out-hearts" aria-hidden="true">
         {Array.from({ length: START_HEARTS }, (_, i) => <HeartIcon key={i} filled={false} />)}
       </div>
@@ -675,8 +703,8 @@ function RunStory({ run }: { run: RunState }) {
   );
 }
 
-function SummaryScreen({ st, wallet, hasBanner, onMultiplier, onAgain, onHome, coach }: {
-  st: ClassicRunsSave; wallet: number; hasBanner: boolean; onMultiplier: () => Promise<string>; onAgain: () => void; onHome: () => void; coach: ReactNode;
+function SummaryScreen({ st, wallet, hasBanner, onMultiplier, onAgain, onHome }: {
+  st: ClassicRunsSave; wallet: number; hasBanner: boolean; onMultiplier: () => Promise<string>; onAgain: () => void; onHome: () => void;
 }) {
   const run = st.run!;
   const avg = run.history.length ? Math.round(run.history.reduce((a, r) => a + r.score, 0) / run.history.length) : 0;
@@ -713,7 +741,6 @@ function SummaryScreen({ st, wallet, hasBanner, onMultiplier, onAgain, onHome, c
   return (
     <div className="rn-summary">
       <section className="rn-panel rn-sum-hero">
-        {coach}
         <p className="rn-sum-kicker">Run over</p>
         <div className="rn-sum-score">
           <b>{run.hits}</b>
@@ -772,11 +799,10 @@ function RunAchievementBanner({ id, onCollected }: { id: string; onCollected: ()
 
 // ---------------- start ----------------
 function StartScreen(props: {
-  st: ClassicRunsSave; wallet: number; onStart: () => void; onResume: () => void; onHelp: () => void; onSkipTutorial: () => void; onAchievements: () => void; onHome: () => void;
+  st: ClassicRunsSave; wallet: number; onStart: () => void; onResume: () => void; onHelp: () => void; onAchievements: () => void; onHome: () => void;
 }) {
   const { st } = props;
   const active = hasActiveRun(st);
-  const showIntro = !st.tutorial.introSeen && !st.tutorial.skipped && !active;
   const done = RUN_ACHIEVEMENT_IDS.filter((id) => getUnlockedAchievementIds().includes(id)).length;
   return (
     <div className="rn-start">
@@ -799,18 +825,7 @@ function StartScreen(props: {
         </div>
         <h1 className="rn-start-title">Classic Run</h1>
         <p className="rn-start-lede">How many shapes can you draw from memory in a row? Three hearts, harder shapes as you go, and coins at every flag.</p>
-        {showIntro ? (
-          <div className="rn-intro">
-            <ol className="rn-intro-steps">
-              <li><b>See</b> a shape</li>
-              <li><b>Remember</b> it</li>
-              <li><b>Draw</b> it</li>
-              <li><b>{HIT_THRESHOLD}%+</b> is a hit</li>
-            </ol>
-            <button className="rn-btn rn-btn-run rn-btn-big" onClick={props.onStart}>Play the tutorial run</button>
-            <button className="rn-link" onClick={props.onSkipTutorial}>Skip the tutorial</button>
-          </div>
-        ) : active ? (
+        {active ? (
           <div className="rn-resume">
             <div className="rn-resume-info">
               <span className="rn-resume-hits"><b>{st.run!.hits}</b> hits so far</span>
@@ -842,13 +857,128 @@ function StartScreen(props: {
 }
 
 // ---------------- overlays ----------------
-function Coach({ step, onOk, onSkip }: { step: RunTutorialStep; onOk: () => void; onSkip: () => void }) {
+// ---------------- first-use tutorial: six short visual cards, before the first run only ----------------
+const STAR = "M50 8 L61 38 L93 38 L67 57 L77 88 L50 69 L23 88 L33 57 L7 38 L39 38 Z";
+/** a slightly wobbly hand-drawn version of the star, for the "draw" card */
+const STAR_DRAWN = "M51 11 L60 39 L90 40 L66 58 L75 86 L51 70 L25 85 L34 58 L10 39 L40 37 Z";
+
+function TourPaper({ children, bar = false }: { children: ReactNode; bar?: boolean }) {
   return (
-    <div className="rn-coach" role="status">
-      <p>{TUTORIAL_TEXT[step]}</p>
-      <div className="rn-coach-actions">
-        <button className="rn-btn rn-btn-primary rn-btn-small" onClick={onOk}>Got it</button>
-        <button className="rn-link" onClick={onSkip}>Skip tutorial</button>
+    <div className="rn-tour-paper">
+      {bar && <span className="rn-tour-peekbar" />}
+      <svg viewBox="0 0 100 100">{children}</svg>
+    </div>
+  );
+}
+function TourPips({ on, n = 5 }: { on: number; n?: number }) {
+  return <>{Array.from({ length: n }, (_, i) => <span key={i} className={i < on ? "rn-pip on" : "rn-pip"} />)}</>;
+}
+
+function tourSteps(): { title: string; body: ReactNode; art: ReactNode }[] {
+  return [
+    {
+      title: "Look closely",
+      body: <>A shape appears for a few seconds. Remember it before the bar runs out.</>,
+      art: <TourPaper bar><path className="rn-tour-ghost" d={STAR} /></TourPaper>,
+    },
+    {
+      title: "Draw it from memory",
+      body: <>Draw the shape as close as you can, then tap Done. Undo removes your last stroke.</>,
+      art: (
+        <div className="rn-tour-row">
+          <TourPaper><path className="rn-tour-ink" pathLength={1} d={STAR_DRAWN} /></TourPaper>
+          <span className="rn-tour-done">Done</span>
+        </div>
+      ),
+    },
+    {
+      title: `${HIT_THRESHOLD}% or more is a Hit`,
+      body: <>A Hit keeps you going. Below {HIT_THRESHOLD}% is a miss, and a miss costs one heart. Shapes get harder as you go; after a miss, the next one is easier.</>,
+      art: (
+        <div className="rn-tour-score">
+          <span className="rn-tour-meter"><span className="rn-tour-mark" style={{ left: `${HIT_THRESHOLD}%` }}><b>{HIT_THRESHOLD}%</b></span></span>
+          <span className="rn-tour-chips">
+            <span className="rn-tour-chip hit"><b>72%</b> Hit</span>
+            <span className="rn-tour-chip miss"><b>41%</b> Miss <HeartIcon filled={false} /> −1</span>
+          </span>
+        </div>
+      ),
+    },
+    {
+      title: "Hearts",
+      body: <>You start with {START_HEARTS} hearts and can hold {MAX_HEARTS}. {HEAL_EVERY} Hits in a row win one back. A miss resets that streak, never your hits.</>,
+      art: (
+        <div className="rn-tour-hearts">
+          <span className="rn-tour-heartrow">
+            {Array.from({ length: MAX_HEARTS }, (_, i) => <HeartIcon key={i} filled={i < START_HEARTS} className={i === START_HEARTS ? "rn-tour-regain" : ""} />)}
+          </span>
+          <span className="rn-charge"><span className="rn-charge-bar rn-tour-charge">{Array.from({ length: HEAL_EVERY }, (_, i) => <span key={i} style={{ animationDelay: `${i * 0.35}s` }} />)}</span><span className="rn-charge-label">{HEAL_EVERY} in a row <HeartIcon className="rn-charge-heart" /></span></span>
+        </div>
+      ),
+    },
+    {
+      title: "Coins on the track",
+      body: <>Every Hit moves you along the track. Gold flags pay +{milestoneCoinsAt(5)} at 5 Hits, +{milestoneCoinsAt(10)} at 10, +{milestoneCoinsAt(15)} at 15, and more after that. A miss never moves you back.</>,
+      art: (
+        <div className="rn-tour-track">
+          {[5, 10, 15].map((h, k) => (
+            <span key={h} className="rn-tour-seg">
+              <TourPips on={k === 0 ? 5 : k === 1 ? 2 : 0} />
+              <span className={`rn-flag${k === 0 ? " reached" : ""}`}><CoinIcon /><b>+{milestoneCoinsAt(h)}</b></span>
+            </span>
+          ))}
+        </div>
+      ),
+    },
+    {
+      title: "Out of hearts? Continue",
+      body: <>Continue up to {MAX_CONTINUES} times a run for +{CONTINUE.hearts} hearts: with an ad where available, or with {PRICES} coins from your wallet.</>,
+      art: (
+        <div className="rn-tour-continue">
+          <span className="rn-tour-opt ad"><span><HeartIcon /><HeartIcon /> +{CONTINUE.hearts}</span><small>Ad</small></span>
+          <span className="rn-tour-opt"><span><HeartIcon /><HeartIcon /> +{CONTINUE.hearts}</span><small><CoinIcon /> {CONTINUE.prices[0]}</small></span>
+          <span className="rn-tour-ladder">{CONTINUE.prices.map((p) => <span key={p}>{p}</span>)}</span>
+        </div>
+      ),
+    },
+  ];
+}
+
+function Tour({ mode, onFinish, onSkip, onClose }: { mode: "first" | "replay"; onFinish: () => void; onSkip: () => void; onClose: () => void }) {
+  const steps = useMemo(tourSteps, []);
+  const [i, setI] = useState(0);
+  const last = i === steps.length - 1;
+  const step = steps[i];
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      else if (e.key === "ArrowRight" && !last) setI(i + 1);
+      else if (e.key === "ArrowLeft" && i > 0) setI(i - 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [i, last, onClose]);
+  return (
+    <div className="rn-modal" role="dialog" aria-modal="true" aria-labelledby="rn-tour-title" aria-describedby="rn-tour-body">
+      <div className="rn-modal-box rn-tour">
+        <div className="rn-tour-top">
+          <span className="rn-tour-count">{i + 1} of {steps.length}</span>
+          <button className="rn-link" onClick={mode === "first" ? onSkip : onClose}>{mode === "first" ? "Skip" : "Close"}</button>
+        </div>
+        <div className="rn-tour-art" key={i} aria-hidden="true">{step.art}</div>
+        <div className="rn-tour-text" aria-live="polite">
+          <h2 id="rn-tour-title">{step.title}</h2>
+          <p id="rn-tour-body">{step.body}</p>
+        </div>
+        <div className="rn-tour-dots" aria-hidden="true">
+          {steps.map((_, k) => <span key={k} className={k === i ? "on" : k < i ? "done" : ""} />)}
+        </div>
+        <div className="rn-tour-nav">
+          {i > 0 ? <button className="rn-btn rn-btn-quiet" onClick={() => setI(i - 1)}>Back</button> : <span />}
+          <button className={`rn-btn ${last && mode === "first" ? "rn-btn-run" : "rn-btn-primary"}`} autoFocus onClick={() => (last ? onFinish() : setI(i + 1))}>
+            {last ? (mode === "first" ? "Start the run" : "Got it") : "Next"}
+          </button>
+        </div>
       </div>
     </div>
   );

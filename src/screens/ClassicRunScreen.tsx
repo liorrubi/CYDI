@@ -150,8 +150,8 @@ export default function ClassicRunScreen({ onNavigate }: Props) {
     const cur = getRunsSave();
     if (!cur.run) return;
     if (cur.run.status === "out") {
-      // Out of hearts: Continue screen (or the summary). No interstitial checkpoint here - a due opportunity stays
-      // open and is shown at the next "Next round" (never right after a Run rewarded ad; nothing is suppressed).
+      // Out of hearts: Continue screen (or the summary). Never an interstitial here: Run's own lane (OFF by default)
+      // only ever runs on a "Next round" tap below, and a rewarded Continue goes straight into the next round.
       refresh(resolveOutOfHearts().save);
       return;
     }
@@ -845,7 +845,7 @@ function StartScreen(props: {
         <dl className="rn-pb-tiles">
           <div className="best"><dt>Best</dt><dd>{st.best}<small> hits</small></dd></div>
           <div><dt>Clean best</dt><dd>{st.cleanBest}<small> hits</small></dd></div>
-          <div><dt>Coins</dt><dd><CoinIcon /> {props.wallet}</dd></div>
+          <div><dt>Wallet</dt><dd><CoinIcon /> {props.wallet}</dd></div>
         </dl>
         <button className="rn-ach-row" onClick={props.onAchievements}>
           <span className="rn-ach-row-title">Run achievements</span>

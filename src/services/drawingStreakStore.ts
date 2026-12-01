@@ -21,11 +21,12 @@ import {
   type StreakView,
 } from "../app/drawingStreak";
 import { bankStreakAchievements, type StreakAchievementRewards } from "./achievementRewards";
-import { addCoins, getCoins, spendCoins } from "./coinsStore";
+import { creditAtomically, getCoins, spendCoins } from "./coinsStore";
 import { noteStreakSavePurchase, onDrawingCompletedForRetention, onStreakDayReached } from "./economyAnalytics";
 import type { StreakRoute } from "./economyBuckets";
 import { unlockColor } from "./penColorStore";
 import { getSaveData, updateSaveData } from "./saveStore";
+import type { SaveData } from "./saveData";
 
 const STREAK_UPDATED_EVENT = "cydi:streak-updated";
 const STREAK_DAY_EVENT = "cydi:streak-day";
@@ -67,6 +68,14 @@ function writeState(state: StreakState): void {
   emit(STREAK_UPDATED_EVENT);
 }
 
+/** The completed day's state, written inside the same save write that credits its coins (creditAtomically). */
+function claimStreakDay(state: StreakState, coins: number): (data: SaveData) => number {
+  return (data) => {
+    data.progress.drawingStreak = { ...state };
+    return coins;
+  };
+}
+
 /** The streak as it stands right now (read-only). */
 export function getStreakView(now: number = Date.now()): StreakView {
   return viewStreak(getStreakState(), today(now));
@@ -79,7 +88,9 @@ export type StreakActivityResult = { completion: StreakCompletion | null; drawin
  * day ONCE: pays the day's coins (coin_earned daily_streak, with the day bucket and `route`), grants the Day-30 Ember
  * Ink once, and reports a first-time 3/7/30 milestone. `key` identifies a round that can be reported twice (a
  * Multiplayer reconnect, a remount): a key already counted today changes nothing.
- * The state is written BEFORE the coins are credited, so a crash in between can never pay the same day twice.
+ * 0.61.0: the completed day and its coins are ONE save write (coinsStore.creditAtomically): a kill at any moment can
+ * neither pay the same day twice nor record the day without its coins (the reward-loss risk the old "state first, coins
+ * second" order left open).
  */
 export function recordStreakActivity(route: StreakRoute, opts: { key?: string; now?: number } = {}): StreakActivityResult {
   const day = today(opts.now ?? Date.now());
@@ -88,8 +99,14 @@ export function recordStreakActivity(route: StreakRoute, opts: { key?: string; n
   if (result.duplicate) return { completion: null, drawings: result.drawings, duplicate: true };
   // 0.60.0: a completed drawing in any mode is what "returned on day 1 / day 7" means (economyAnalytics, once each).
   onDrawingCompletedForRetention(opts.now ?? Date.now());
-  writeState(result.state);
   const c = result.completion;
+  if (c && c.coins > 0) {
+    const detail = { streakDay: streakDayBucket(c.day), streakRoute: route, savesUsed: Math.min(2, c.savesUsed) };
+    creditAtomically(claimStreakDay(result.state, c.coins), "daily_streak", { detail });
+    emit(STREAK_UPDATED_EVENT);
+  } else {
+    writeState(result.state);
+  }
   if (!c) {
     // Progress toward a day that has not counted yet (nothing to say once today counts).
     if (!viewStreak(before, day).doneToday) {
@@ -98,7 +115,6 @@ export function recordStreakActivity(route: StreakRoute, opts: { key?: string; n
     return { completion: null, drawings: result.drawings, duplicate: false };
   }
   if (c.emberUnlocked) unlockColor(STREAK_EXCLUSIVE_INK);
-  if (c.coins > 0) addCoins(c.coins, "daily_streak", { streakDay: streakDayBucket(c.day), streakRoute: route, savesUsed: Math.min(2, c.savesUsed) });
   // The streak achievements this day reaches are paid NOW, in any mode (not on the next Classic visit) - once each.
   const rewards = bankStreakAchievements(c.state.best);
   const balance = getCoins();

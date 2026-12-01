@@ -118,7 +118,7 @@ test("every current coin grant/spend call site names its source/sink - the audit
     "screens/SpecialChallengeScreen.tsx:spendCoins:special_retry",
     // 0.59.0: Category Unlock Now (the exact shortfall, spent at once), the Drawing Streak day, Streak Saves.
     "screens/ShapeChallengeScreen.tsx:addCoins:ad_topup",
-    "services/drawingStreakStore.ts:addCoins:daily_streak",
+    "services/drawingStreakStore.ts:creditAtomically:daily_streak",
     "services/drawingStreakStore.ts:spendCoins:streak_save",
     // 0.61.0 Classic Runs: Classic star delta on genuine Collection progress, the run milestone, the ×3 bonus, a coin Continue.
     "runs/runStore.ts:creditAtomically:shape_stars",

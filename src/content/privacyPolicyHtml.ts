@@ -25,7 +25,7 @@
 
 /** Shown at the top of the policy. Update both when the policy text changes materially. */
 export const PRIVACY_EFFECTIVE_DATE = "14 July 2026";
-export const PRIVACY_LAST_UPDATED = "30 November 2026";
+export const PRIVACY_LAST_UPDATED = "1 December 2026";
 
 /**
  * The policy body: everything between the page title and the closing copyright
@@ -151,8 +151,12 @@ export const PRIVACY_POLICY_HTML = `
   was offered and the trial’s steps (granted, first used, finished, each time more plays were added by watching
   an ad - counted in a range up to 5+ - and whether the ink was then kept or looked up in the Shop) and, when
   one of these inks is bought with coins, whether its trial was never received, still running or already
-  finished and how many times plays were added, with no additional identifier. CYDI Coins cannot be bought with real money, so none of this involves payment
-  information.
+  finished and how many times plays were added, with no additional identifier. For Classic Run, events also record
+  that a round was played as part of a run and its round number, the coins paid at run milestones and by the
+  end-of-run ×3 bonus, and - once per finished run - how many rounds and hits it reached, how many Continues were
+  offered and taken and whether each was paid for with in-game coins or by watching a rewarded ad, whether the ×3
+  offer applied, and the number of runs played so far as a range, again with no additional identifier. CYDI Coins
+  cannot be bought with real money, so none of this involves payment information.
 </p>
 <p class="status-text">
   If an analytics event cannot be sent right away, the app may keep it on your device for up to 5 days and
@@ -218,15 +222,18 @@ export const PRIVACY_POLICY_HTML = `
 <h3>Advertising (Android app)</h3>
 <p class="status-text">
   The CYDI Android app may offer optional rewarded advertisements through the Google AdMob / Google Mobile
-  Ads SDK. Rewarded ads may be offered in exchange for optional in-game rewards, such as bonus Coins or
-  temporary access to a premium Ink (for example, a few plays with Rainbow Ink); the reward may vary. In
-  Play Together and 2 Players, a rewarded offer may appear only after a completed game and never during
-  active gameplay. Watching is entirely your choice: you can always decline and simply continue, and any
+  Ads SDK. Rewarded ads may be offered in exchange for optional in-game rewards, such as bonus Coins,
+  temporary access to a premium Ink (for example, a few plays with Rainbow Ink), or, in Classic Run, two extra
+  hearts to continue a run or tripled milestone coins at the end of a run; the reward is shown before you choose
+  to watch. In Play Together and 2 Players, a rewarded offer may appear only after a completed game and never
+  during active gameplay. In Classic Run, a rewarded offer may appear only between rounds - when you run out of
+  hearts, where you can instead continue with in-game coins or end the run, or on the end-of-run summary. Watching is entirely your choice: you can always decline and simply continue, and any
   coins you have already earned are yours either way.
 </p>
 <p class="status-text">
   The Android app may also show a full-screen advertisement between games, at a natural transition such as
-  moving on to the next shape or starting another attempt - never in the middle of a round. These ads are
+  moving on to the next shape, starting the next round of a Classic Run, or starting another attempt - never
+  in the middle of a round. These ads are
   not tied to any reward, and closing one simply returns you to the game. They are served by the same
   Google Mobile Ads SDK, only after the same consent check, and involve the same data described below.
 </p>

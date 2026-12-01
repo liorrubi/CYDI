@@ -83,7 +83,7 @@ export function spendCoins(amount: number, sink: CoinSink): number {
  * exists without the other - no lost reward and no double pay. Reported and celebrated exactly like addCoins /
  * addCoinsPending. Returns the coins actually credited.
  */
-export function creditAtomically(claim: (data: SaveData) => number, source: CoinSource, opts: { pending?: boolean } = {}): number {
+export function creditAtomically(claim: (data: SaveData) => number, source: CoinSource, opts: { pending?: boolean; detail?: CoinEarnedDetail } = {}): number {
   let credited = 0;
   let next = getCoins();
   updateSaveData((data) => {
@@ -95,7 +95,7 @@ export function creditAtomically(claim: (data: SaveData) => number, source: Coin
     next = data.progress.coins;
   });
   if (credited > 0) {
-    onCoinsEarned(source, credited, next);
+    onCoinsEarned(source, credited, next, opts.detail);
     if (!opts.pending) scheduleFlush();
   }
   return credited;

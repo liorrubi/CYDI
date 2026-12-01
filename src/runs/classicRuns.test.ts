@@ -232,6 +232,35 @@ test("analytics (Phase 3): run_ended once per run with its counts; x3 is coin_ea
   assert.equal(store.get("cydi.interstitial.v1"), undefined, "a Run never writes Classic's interstitial state");
 });
 
+test("Drawing Streak (Phase 3 fix): the completed day and its coins land in ONE save write - no lost day reward", () => {
+  replaceSaveData(createDefaultSaveData());
+  const coins0 = getCoins();
+  const writes: { coins: number; drawingsToday: number; completedDay: boolean }[] = [];
+  const ls = (globalThis as { localStorage: { setItem: (k: string, v: string) => void } }).localStorage;
+  const orig = ls.setItem;
+  ls.setItem = (k: string, v: string) => {
+    if (k === "cydi.save.v1") {
+      const p = JSON.parse(v).progress;
+      const st = p.drawingStreak ?? {};
+      writes.push({ coins: p.coins, drawingsToday: st.drawingsToday ?? st.todayDrawings ?? 0, completedDay: (st.current ?? 0) >= 1 });
+    }
+    orig(k, v);
+  };
+  try {
+    for (let k = 1; k <= 5; k++) recordStreakActivity("classic", { key: `atomic${k}` });
+  } finally {
+    ls.setItem = orig;
+  }
+  assert.equal(getCoins(), coins0 + 20, "day 1 pays 20 once");
+  // The first write that records the completed day already carries its coins: a kill can't separate them.
+  const first = writes.find((w) => w.completedDay);
+  assert.ok(first, JSON.stringify(writes));
+  assert.equal(first!.coins, coins0 + 20, "state and coins are the same write");
+  // and a 6th drawing the same day pays nothing more
+  recordStreakActivity("classic", { key: "atomic6" });
+  assert.equal(getCoins(), coins0 + 20);
+});
+
 test("save: the classicRuns block is optional and normalizes (older saves, partial blocks)", () => {
   reset();
   const data = getSaveData();

@@ -122,12 +122,13 @@ const HOME: SeoPage = {
   path: "/",
   title: "CYDI - Free Online Drawing Accuracy Game",
   description:
-    "Can you draw it? Redraw a shape freehand from memory and get an instant accuracy score. Free drawing game, plays in your browser - no download, no sign-up.",
+    "Can you draw it? Redraw shapes freehand from memory and get an instant accuracy score - shape by shape, or in an endless Classic Run. Free, in your browser, no sign-up.",
   h1: "Can You Draw It? Test Your Drawing Accuracy",
   paragraphs: [
     "CYDI is a free drawing accuracy game that runs straight in your browser. Each round shows you a target shape for a few seconds, then clears the canvas: you redraw it freehand, by eye, with a mouse, trackpad or finger.",
     `The moment you finish, your attempt is compared against the target and scored out of 100. Four things are measured, and they do not count equally: shape match is ${SCORE_WEIGHT_PERCENTS.shapeMatch}% of the score, size ${SCORE_WEIGHT_PERCENTS.scale}%, and coverage and smoothness ${SCORE_WEIGHT_PERCENTS.coverage}% each - so getting the form right matters far more than drawing a steady line. Your drawing is then shown on top of the target, so it is obvious where the line drifted, and you can retry the same shape as often as you like to push your best score higher.`,
     `There are ${SHAPE_COUNT} shapes to work through across ${CATEGORY_COUNT} categories - geometric shapes, symbols, the alphabet, animals, nature, food, sport, transport, household objects, calligraphy, fantasy and universal signs - plus a new Daily Challenge every day. Nothing to install and no account to create: your progress and best scores are stored locally in your browser. An Android version is available if you would rather play in an app.`,
+    "For a longer session there is Classic Run, an endless memory run: shapes keep coming, each one harder as your hits grow, and a miss costs one of your hearts. Your score is simply how many shapes you drew in a row, and gold flags along the way pay coins.",
   ],
   links: [
     { href: "/how-to-play", label: "How to play, and how the scoring works" },

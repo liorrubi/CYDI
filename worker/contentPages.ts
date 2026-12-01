@@ -61,6 +61,8 @@ import {
 // game pages and these pages can share it without the two files becoming
 // circular - see the comment on SITE_NAV there.
 import { CANONICAL_ORIGIN, PLAY_STORE_URL, canonicalUrl, renderNavLinks } from "./seoPages";
+// 0.61.0: Classic Run's rules come from the engine itself, so this copy can never drift from the game.
+import { CONTINUE, DAILY_MILESTONE_CAP, HEAL_EVERY, HIT_THRESHOLD, MAX_CONTINUES, MAX_HEARTS, MILESTONE_AFTER_30, MULTIPLIER, START_HEARTS, milestoneCoinsAt } from "../src/runs/runRules";
 
 // ----------------------------------------------------------------- blocks ----
 
@@ -330,6 +332,31 @@ const HOW_TO_PLAY: ContentPage = {
         "your drawing itself never leaves your device in this mode. When an episode ends, the top three players " +
         `are paid ${DAILY_PRIZE_COINS[0].toLocaleString("en-US")}, ${DAILY_PRIZE_COINS[1]} and ` +
         `${DAILY_PRIZE_COINS[2]} coins, waiting to be claimed the next time they open the game.`,
+    },
+
+    { kind: "h2", text: "Classic Run", id: "classic-run" },
+    {
+      kind: "p",
+      html:
+        "An endless memory run for one player. Shapes come one after another: each is shown for a moment, then " +
+        `you redraw it from memory. ${HIT_THRESHOLD}% or more is a hit and the run goes on; below that is a miss and ` +
+        `costs one heart. You start with ${START_HEARTS} hearts and can hold ${MAX_HEARTS}, and ${HEAL_EVERY} hits in a row win ` +
+        "one back. Shapes get harder as your hits grow, and after a miss the next one is easier. Your score is the " +
+        "number of hits in the run.",
+    },
+    {
+      kind: "ul",
+      items: [
+        `Coins come from gold flags on the run's track: +${milestoneCoinsAt(5)} at 5 hits, +${milestoneCoinsAt(10)} at 10, ` +
+          `+${milestoneCoinsAt(15)} at 15 and so on up to +${milestoneCoinsAt(30)} at 30, then +${MILESTONE_AFTER_30.coins} every ` +
+          `${MILESTONE_AFTER_30.every} hits, up to ${DAILY_MILESTONE_CAP} coins a day. A miss never moves you back on the track.`,
+        `Out of hearts? You can continue up to ${MAX_CONTINUES} times in a run for +${CONTINUE.hearts} hearts, paying ` +
+          `${CONTINUE.prices.join(", then ")} coins - or, in the Android app where it is offered, by choosing to watch a short ad.`,
+        `Where ads are available, one optional ad at the end of a run can triple its milestone coins (at most ` +
+          `+${MULTIPLIER.maxBonus}). Shapes from your Classic map also count there when you complete or improve them.`,
+        "Pause keeps the run exactly as it is - the same shape and the same strokes - and a run that used a " +
+          "Continue is marked, so your clean best counts only runs without one.",
+      ],
     },
 
     { kind: "h2", text: "The Drawing Streak", id: "drawing-streak" },
@@ -1014,7 +1041,7 @@ const ACCESSIBILITY: ContentPage = {
  * the engineering detail the changelog carries. Nothing here is generated or
  * fetched: it is edited by hand at release time, like the changelog itself.
  */
-const WHATS_NEW_LAST_UPDATED = "11 October 2026";
+const WHATS_NEW_LAST_UPDATED = "December 2026";
 
 const WHATS_NEW: ContentPage = {
   path: "/whats-new",
@@ -1029,6 +1056,16 @@ const WHATS_NEW: ContentPage = {
       html:
         "CYDI is made by two people and updated often. This page lists what has changed for players, newest " +
         'first. For how the game itself works, see <a href="/how-to-play">How to play</a>.',
+    },
+
+    { kind: "h2", text: "December 2026" },
+    {
+      kind: "ul",
+      items: [
+        "<strong>Classic Run</strong> - a new endless mode for one player. Draw shapes from memory one after " +
+          "another, keep your hearts, and see how many you can get in a row; gold flags on the way pay coins. " +
+          'See <a href="/how-to-play#classic-run">how a run works</a>.',
+      ],
     },
 
     { kind: "h2", text: "October 2026" },

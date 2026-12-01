@@ -319,8 +319,10 @@ android {
         // Its reward events carry new experiment keys: DEPLOY THE WORKER (master) FIRST.
         // 0.60.0: 83 = the Play release code (next free after the 0.59.0 debug builds 68-82); device-gate debug
         // builds take temporary codes above it (release.mjs device apk --temp-code), recorded in the ledger.
-        versionCode 83
-        versionName "0.60.0"
+        // 0.61.0: 92 = the Play release code (Classic Run; next free after the 0.61.0 test-ads debug builds 88-91).
+        // New analytics fields + run_ended + the Run config block need the matching Worker: DEPLOY THE WORKER FIRST.
+        versionCode 92
+        versionName "0.61.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

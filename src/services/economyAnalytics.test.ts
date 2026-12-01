@@ -123,7 +123,7 @@ test("every current coin grant/spend call site names its source/sink - the audit
     // 0.61.0 Classic Runs: Classic star delta on genuine Collection progress, the run milestone, the ×3 bonus, a coin Continue.
     "runs/runStore.ts:creditAtomically:shape_stars",
     "runs/runStore.ts:creditAtomically:run_milestone",
-    "runs/runStore.ts:creditAtomically:ad_multiplier",
+    "runs/runStore.ts:creditAtomically:run_multiplier",
     "runs/runStore.ts:spendAtomically:run_continue",
   ].sort(), "18 grants + 10 spends (the chest's daily/paid pair is one call; achievements: one payer, pending or not) - a new call site must be added here deliberately");
 });

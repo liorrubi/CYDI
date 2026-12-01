@@ -20,7 +20,10 @@ import { getUnlockedCategoryIds, nextCategoryUnlockPrice } from "../services/cat
 import { bankNewAchievements } from "../services/achievementRewards";
 import { recordStreakActivity } from "../services/drawingStreakStore";
 import { recordSuccessfulDrawing } from "../services/successfulDrawingsStore";
-import { beginInterstitialResultCycle, recordInterstitialGameCompleted, recordInterstitialGameStarted, takeNextGameContext } from "../services/ads/interstitialController";
+// 0.61.0 (Phase 3, owner decision): Run rounds NEVER touch the Classic interstitial controller. Run has its own,
+// independent lane (runInterstitials.ts), OFF by default.
+import { recordRunRoundCompleted } from "../services/ads/runInterstitials";
+import { MAX_RUN_ROUND, runsBucket } from "../services/analyticsSchema";
 import type { CategoryId } from "../engine/shapeLibrary";
 import { normalizeRunsSave, type ClassicRunsSave, type RunLifetime, type RunPendingCredit, type RunTutorialStep } from "./runSaveModel";
 export type { ClassicRunsSave, RunLifetime, RunTutorialStep } from "./runSaveModel";
@@ -78,6 +81,7 @@ export function endActiveRun(): string[] {
     const r = s.run;
     if (!r || r.status === "ended") return s;
     ended = true;
+    reportRunEnded(s, r);
     return {
       ...s,
       run: { ...r, pending: null, status: "ended", ui: "summary" },
@@ -90,6 +94,30 @@ export function endActiveRun(): string[] {
   const ids = bankNewAchievements(getProgress(), { pending: true }).map((a) => a.id);
   if (ids.length) writeRuns((s) => ({ ...s, bannerQueue: [...s.bannerQueue, ...ids] }));
   return ids;
+}
+
+/** run_ended (telemetry, AE only): bounded counts of the run that is ending. Never throws into the end of a run. */
+function reportRunEnded(s: ClassicRunsSave, r: RunState): void {
+  try {
+    const cap = (n: number, max: number) => Math.max(0, Math.min(max, Math.floor(n)));
+    const continuesUsed = cap(r.continuesUsed, 3);
+    const continueAds = Math.min(cap(r.continueAds ?? 0, 3), continuesUsed);
+    const roundCount = cap(r.history.length, MAX_RUN_ROUND);
+    trackEvent("run_ended", {
+      endReason: r.status === "out" ? "out" : "quit",
+      hits: Math.min(cap(r.hits, MAX_RUN_ROUND), roundCount),
+      roundCount,
+      continuesUsed,
+      continueAds,
+      continueOffers: Math.max(cap(r.continueOffers ?? 0, 3), continuesUsed),
+      x3Eligible: multiplierBonus(r) > 0 && s.today.multipliers < MULTIPLIER.dailyCap,
+      coinsEarned: cap(r.milestoneCoins + r.classicCoins, 1_000_000),
+      newBest: r.hits > 0 && r.hits > s.best,
+      runsBucket: runsBucket(s.lifetime.runsFinished + 1),
+    });
+  } catch {
+    /* analytics never breaks a run */
+  }
 }
 
 /** The summary showed (and the player collected) this achievement's banner. */
@@ -116,12 +144,12 @@ export function setRunUi(ui: RunState["ui"]): ClassicRunsSave {
   return writeRuns((s) => (s.run ? { ...s, run: { ...s.run, ui } } : s));
 }
 
-/** game_started for the pending round (at the end of its peek), and the interstitial continuation hook. */
+/** game_started for the pending round (at the end of its peek), with the round's number in its run. */
 export function reportRoundStarted(shapeId: string): void {
   const def = getAllShapes().find((s) => s.id === shapeId);
   if (!def) return;
-  trackEvent("game_started", { gameType: "classicRun", category: def.category as CategoryId, contentKey: shapeId });
-  recordInterstitialGameStarted("classicRun");
+  const round = getRunsSave().run?.round ?? 1;
+  trackEvent("game_started", { gameType: "classicRun", category: def.category as CategoryId, contentKey: shapeId, roundIndex: Math.max(1, Math.min(round, MAX_RUN_ROUND)) });
 }
 
 /**
@@ -195,10 +223,10 @@ export function commitScoredRound(score: number, attempt: LastResult["attempt"])
   const def = getAllShapes().find((s) => s.id === res.record.shapeId);
   if (def) {
     const base = { gameType: "classicRun" as const, category: def.category as CategoryId, contentKey: def.id };
-    trackEvent("game_completed", { ...withGameCoins(base, res.record.coins), ...takeNextGameContext("classicRun") });
+    trackEvent("game_completed", { ...withGameCoins(base, res.record.coins), roundIndex: Math.max(1, Math.min(r.round, MAX_RUN_ROUND)) });
   }
-  beginInterstitialResultCycle();
-  recordInterstitialGameCompleted("classicRun");
+  // Run's own interstitial lane only (OFF by default; never Classic's counters, caps or cells).
+  recordRunRoundCompleted();
 
   return unlocked.length
     ? writeRuns((s) => (s.run?.lastResult ? { ...s, bannerQueue: [...s.bannerQueue, ...unlocked], run: { ...s.run, lastResult: { ...s.run.lastResult, achievements: unlocked } } } : s))
@@ -233,7 +261,11 @@ export function markResultFxPlayed(round: number): void {
 export function resolveOutOfHearts(): { ended: string[] | null; save: ClassicRunsSave } {
   const s = getRunsSave();
   if (!s.run || s.run.status !== "out") return { ended: null, save: s };
-  if (canContinue(s.run)) return { ended: null, save: setRunUi("over") };
+  if (canContinue(s.run)) {
+    // Counted once per out-of-hearts (a refresh of the Continue screen is not a new offer).
+    const counted = s.run.ui === "over" ? setRunUi("over") : writeRuns((cur) => (cur.run ? { ...cur, run: { ...cur.run, ui: "over", continueOffers: (cur.run.continueOffers ?? 0) + 1 } } : cur));
+    return { ended: null, save: counted };
+  }
   const ended = endActiveRun();
   return { ended, save: getRunsSave() };
 }
@@ -244,7 +276,11 @@ export function grantContinue(expectedUsed: number, viaCoins: boolean): boolean 
   if (!s.run || !canContinue(s.run) || s.run.continuesUsed !== expectedUsed) return false;
   // Coins: the Continue and its price are ONE write (spendAtomically) - never a free or a double-charged Continue.
   if (viaCoins) return spendAtomically(claimContinue(expectedUsed), "run_continue") > 0;
-  writeRuns((cur) => (cur.run && canContinue(cur.run) && cur.run.continuesUsed === expectedUsed ? withNextRound(cur, applyContinue(cur.run)) : cur));
+  writeRuns((cur) =>
+    cur.run && canContinue(cur.run) && cur.run.continuesUsed === expectedUsed
+      ? withNextRound(cur, { ...applyContinue(cur.run), continueAds: (cur.run.continueAds ?? 0) + 1 })
+      : cur,
+  );
   return true;
 }
 
@@ -260,7 +296,8 @@ function claimContinue(expectedUsed: number): (data: SaveData) => number {
 
 /** ×3 granted (ad watched). Marks the run first, then credits the capped bonus once. Returns the coins credited. */
 export function grantMultiplier(): number {
-  return creditAtomically(claimMultiplier, "ad_multiplier");
+  // 0.61.0: its own coin source (run_multiplier, reported by coin_earned) - Classic's ad_multiplier series stays Classic.
+  return creditAtomically(claimMultiplier, "run_multiplier");
 }
 
 /** Marks the ×3 as claimed (run + today's count) inside the write and returns the capped bonus (0 = not eligible). */

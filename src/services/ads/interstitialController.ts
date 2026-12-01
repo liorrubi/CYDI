@@ -65,10 +65,11 @@ import {
 } from "./interstitialAds";
 
 /**
- * 0.61.0: Classic Runs rounds count exactly like Classic games (same cadence, caps, experiment cells - nothing in the
- * ad settings changes). Runs run the checkpoint only on "Next round", never after a Run rewarded ad in the same cycle.
+ * Classic (Shape Challenge) only. 0.61.0 (Phase 3, owner decision): Classic Run rounds are NOT eligible here - they
+ * never advance this cadence counter, never consume a session cap, never take an arm/cell or a marker. Run has its
+ * own, independent lane (runInterstitials.ts), shipped OFF.
  */
-const ELIGIBLE_GAME_TYPES: readonly GameType[] = ["shapeChallenge", "classicRun"];
+const ELIGIBLE_GAME_TYPES: readonly GameType[] = ["shapeChallenge"];
 const isEligibleGameType = (gameType: GameType) => ELIGIBLE_GAME_TYPES.includes(gameType);
 
 type TrackFn = <E extends AnalyticsEventName>(eventName: E, params: EventParamsMap[E]) => void;

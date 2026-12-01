@@ -395,13 +395,13 @@ export type EventParamsMap = {
   shop_purchase_with_coins: { productType: "penColor" | "penSkin" | "chestKey" | "megaCard"; tier: string; price: number; inkTrialBefore?: InkTrialBefore; inkRefill?: number };
   mega_card_unlocked: { rarity: "rare" | "epic" | "legendary" };
   artist_pack_link_clicked: { artistKey: string; packKey: string; hasAffiliate: boolean };
-  game_started: { gameType: GameType; category: CategoryOrCustom; contentKey: string };
+  game_started: { gameType: GameType; category: CategoryOrCustom; contentKey: string } & RunRoundField;
   // Coin-earning modes append GameCompletedCoins (coins this game paid + resulting
   // balance BUCKET) - see economyAnalytics.ts. Optional and all-or-nothing, so every
   // older client's three-key payload stays valid.
   //
   // 0.57: a Classic game_completed may also carry NextGameContext (nextOutcome + ifxCell) - see there.
-  game_completed: GameCompletedParams;
+  game_completed: GameCompletedParams & RunRoundField;
   result_shared: { gameType: GameType; category: CategoryOrCustom; contentKey: string };
   // Daily challenge episode referenced a shape this client couldn't resolve
   // (old cached catalog / offline) and a safe local substitute was played
@@ -493,6 +493,8 @@ export type EventParamsMap = {
     interstitialArm?: RewardInterstitialArm;
     ifxCell?: InterstitialCellId;
     reminderOn?: boolean;
+    /** 0.61.0: return milestones only - whether this player had played Classic Run by then (the cannibalization read). */
+    runsPlayed?: boolean;
   };
   /** Coins from sources that are not a game completion (achievements, chests, daily prizes), summed per source per tick. */
   /** streakDay + streakRoute: 0.59.0, only on coinSource daily_streak rows, always together. */
@@ -525,6 +527,12 @@ export type EventParamsMap = {
    * identifier of any kind. See src/services/ads/playSegmentSummary.ts.
    */
   session_summary: SessionSummaryParams;
+  /**
+   * 0.61.0: one per finished Classic Run (out of hearts with no Continue taken, or ended by the player). TELEMETRY class:
+   * AE only, never an exact/ledger event, no extra request (rides the batch). Bounded counts and buckets only - no id,
+   * no balance, no run id. See runs/runStore.ts endActiveRun().
+   */
+  run_ended: RunEndedParams;
   // --- 0.58.0: Rewarded Ink Trial lifecycle ------------------------------------
   /**
    * One row per lifecycle stage of one Trial (granted after a completed rewarded ad, started on the first play that
@@ -605,8 +613,42 @@ export type RewardedAdFailureParams = {
   latency?: AdLatencyBucket;
 };
 
-/** 0.60.0: the player's lifetime Classic games at the checkpoint (both arms, optional). */
-type CheckpointExperience = { gamesBucket?: GamesBucket };
+/**
+ * 0.60.0: the player's lifetime Classic games at the checkpoint (both arms, optional).
+ * 0.61.0: `lane: "run"` marks an opportunity of Classic Run's OWN interstitial lane (runInterstitials.ts); Classic rows
+ * never carry it, so every Classic series stays byte-identical and comparable with the history.
+ */
+type CheckpointExperience = { gamesBucket?: GamesBucket; lane?: "run" };
+
+/** 0.61.0: a Classic Run round's number within its run (1..999), on that round's game_started / game_completed only. */
+export type RunRoundField = { roundIndex?: number };
+export const MAX_RUN_ROUND = 999;
+export const RUN_END_REASONS = ["out", "quit"] as const;
+export type RunEndReason = (typeof RUN_END_REASONS)[number];
+/** Lifetime finished runs including this one - repeat play without any identifier. */
+export const RUNS_BUCKETS = ["1", "2", "3_5", "6_10", "11_plus"] as const;
+export type RunsBucket = (typeof RUNS_BUCKETS)[number];
+export function runsBucket(finished: number): RunsBucket {
+  return finished <= 1 ? "1" : finished === 2 ? "2" : finished <= 5 ? "3_5" : finished <= 10 ? "6_10" : "11_plus";
+}
+export type RunEndedParams = {
+  /** out = hearts ran out and no (further) Continue was taken; quit = ended by the player while still playing. */
+  endReason: RunEndReason;
+  hits: number;
+  /** Rounds played and scored, 0..999 (0 = ended before the first round was scored). */
+  roundCount: number;
+  /** Continues taken (0..3), of which via a rewarded ad (the rest paid with coins). */
+  continuesUsed: number;
+  continueAds: number;
+  /** Times the Continue screen was offered (0..3; >= continuesUsed). */
+  continueOffers: number;
+  /** The run qualified for the ×3 offer (bonus > 0 and today's ×3 cap open) - the offer's denominator. */
+  x3Eligible: boolean;
+  /** Coins the run paid (milestones + Classic progress) - ×3 is reported apart (coin_earned run_multiplier). */
+  coinsEarned: number;
+  newBest: boolean;
+  runsBucket: RunsBucket;
+};
 export type InterstitialCheckpointParams =
   | ({ arm: "control"; outcome: "control" | "suppressed"; gamesBetweenAds: number } & InterstitialIfxContext & CheckpointExperience)
   | ({ arm: "treatment"; outcome: "not_ready" | "shown" | "suppressed"; gamesBetweenAds: number } & InterstitialCheckpointDiag & InterstitialIfxContext & CheckpointExperience)
@@ -686,6 +728,7 @@ export const ANALYTICS_EVENT_NAMES: AnalyticsEventName[] = [
   "social_rank_up",
   "tutorial_completed",
   "tutorial_skipped",
+  "run_ended",
 ];
 
 export type ValidationResult<E extends AnalyticsEventName> =
@@ -888,8 +931,9 @@ const VALIDATORS: { [E in AnalyticsEventName]: Validator<E> } = {
     if (!isBoolean(hasAffiliate)) return { valid: false };
     return { valid: true, params: { artistKey, packKey, hasAffiliate } };
   },
-  game_started: (p) => validateFunnelEvent(p),
-  game_completed: (p) => validateGameCompleted(p),
+  game_started: (p) => withRunRound<"game_started">(p, (q) => validateFunnelEvent<"game_started">(q)),
+  game_completed: (p) => withRunRound<"game_completed">(p, (q) => validateGameCompleted(q)),
+  run_ended: (p) => validateRunEnded(p),
   result_shared: (p) => validateFunnelEvent(p),
   daily_shape_fallback: (p) => {
     if (!isRecord(p) || !hasExactKeys(p, ["contentKey", "substituteKey", "hadCache"])) return { valid: false };
@@ -965,7 +1009,7 @@ const VALIDATORS: { [E in AnalyticsEventName]: Validator<E> } = {
     return { valid: true, params: { ...base, streakDay: p.streakDay } };
   },
   progression_milestone: (p) => {
-    if (!isRecord(p) || !hasKeysWithin(p, ["milestone", "categoryOrdinal", "balanceBucket", "gamesBucket", "playerAgeBucket"], ["interstitialArm", "ifxCell", "reminderOn"])) {
+    if (!isRecord(p) || !hasKeysWithin(p, ["milestone", "categoryOrdinal", "balanceBucket", "gamesBucket", "playerAgeBucket"], ["interstitialArm", "ifxCell", "reminderOn", "runsPlayed"])) {
       return { valid: false };
     }
     const { milestone, categoryOrdinal, balanceBucket, gamesBucket, playerAgeBucket } = p;
@@ -974,15 +1018,22 @@ const VALIDATORS: { [E in AnalyticsEventName]: Validator<E> } = {
     if (milestone === "category_unlocked" ? !isIntInRange(categoryOrdinal, 1, 64) : categoryOrdinal !== 0) return { valid: false };
     if (!isOneOf(BALANCE_BUCKETS, balanceBucket) || !isOneOf(GAMES_BUCKETS, gamesBucket) || !isOneOf(PLAYER_AGE_BUCKETS, playerAgeBucket)) return { valid: false };
     const base = { milestone, categoryOrdinal: categoryOrdinal as number, balanceBucket, gamesBucket, playerAgeBucket };
-    const hasContext = "interstitialArm" in p || "ifxCell" in p || "reminderOn" in p;
+    const hasContext = "interstitialArm" in p || "ifxCell" in p || "reminderOn" in p || "runsPlayed" in p;
     if (!hasContext) return { valid: true, params: base };
     // 0.60.0: only the two return milestones carry context - the arm and the reminder choice always, the cell only for
     // an experiment participant (never with arm "none").
     if (!isOneOf(RETURN_MILESTONES, milestone) || !isOneOf(REWARD_INTERSTITIAL_ARMS, p.interstitialArm) || !isBoolean(p.reminderOn)) return { valid: false };
     if ("ifxCell" in p && (!isOneOf(INTERSTITIAL_CELL_IDS, p.ifxCell) || p.interstitialArm === "none")) return { valid: false };
+    if ("runsPlayed" in p && !isBoolean(p.runsPlayed)) return { valid: false };
     return {
       valid: true,
-      params: { ...base, interstitialArm: p.interstitialArm, reminderOn: p.reminderOn, ...("ifxCell" in p ? { ifxCell: p.ifxCell as InterstitialCellId } : {}) },
+      params: {
+        ...base,
+        interstitialArm: p.interstitialArm,
+        reminderOn: p.reminderOn,
+        ...("ifxCell" in p ? { ifxCell: p.ifxCell as InterstitialCellId } : {}),
+        ...("runsPlayed" in p ? { runsPlayed: p.runsPlayed as boolean } : {}),
+      },
     };
   },
   coin_earned: (p) => {
@@ -1211,7 +1262,8 @@ function validateInterstitialCheckpoint(p: unknown): ValidationResult<"interstit
   const failed = outcome === "show_failed";
   // Diagnostics belong to the treatment arm only (a control opportunity loads and shows nothing).
   // 0.60.0: both arms may carry the player's lifetime Classic games bucket (abandonment by experience).
-  const optional: readonly string[] = arm === "treatment" ? [...CHECKPOINT_DIAG_KEYS, ...IFX_CONTEXT_KEYS, "gamesBucket"] : [...IFX_CONTEXT_KEYS, "gamesBucket"];
+  // 0.61.0: `lane: "run"` (Classic Run's own lane) is optional on both arms.
+  const optional: readonly string[] = arm === "treatment" ? [...CHECKPOINT_DIAG_KEYS, ...IFX_CONTEXT_KEYS, "gamesBucket", "lane"] : [...IFX_CONTEXT_KEYS, "gamesBucket", "lane"];
   if (!hasKeysWithin(p, failed ? [...base, "reason"] : base, optional)) return { valid: false };
   const ifx = validateIfxContext(p);
   if (ifx === null) return { valid: false };
@@ -1226,7 +1278,8 @@ function validateInterstitialCheckpoint(p: unknown): ValidationResult<"interstit
   // A not-ready cause explains exactly the not_ready outcome.
   if ("notReadyCause" in p && outcome !== "not_ready") return { valid: false };
   if (!optionalField(p, "gamesBucket", (v) => isOneOf(GAMES_BUCKETS, v))) return { valid: false };
-  const experience = "gamesBucket" in p ? { gamesBucket: p.gamesBucket as GamesBucket } : {};
+  if (!optionalField(p, "lane", (v) => v === "run")) return { valid: false };
+  const experience = { ...("gamesBucket" in p ? { gamesBucket: p.gamesBucket as GamesBucket } : {}), ...("lane" in p ? { lane: "run" as const } : {}) };
   const diag: InterstitialCheckpointDiag = {};
   if ("attempt" in p) diag.attempt = p.attempt as 1 | 2;
   if ("code" in p) diag.code = p.code as number;
@@ -1237,6 +1290,31 @@ function validateInterstitialCheckpoint(p: unknown): ValidationResult<"interstit
     return { valid: true, params: { arm: "treatment", outcome, gamesBetweenAds, reason: p.reason, ...diag, ...ifx, ...experience } };
   }
   return { valid: true, params: { arm, outcome, gamesBetweenAds, ...diag, ...ifx, ...experience } as InterstitialCheckpointParams };
+}
+
+/** 0.61.0: `roundIndex` (1..999) may ride on a Classic Run round's game_started / game_completed - nothing else's. */
+function withRunRound<E extends "game_started" | "game_completed">(p: unknown, inner: (q: unknown) => ValidationResult<E>): ValidationResult<E> {
+  if (!isRecord(p) || !("roundIndex" in p)) return inner(p);
+  const { roundIndex, ...rest } = p;
+  if (rest.gameType !== "classicRun" || !isIntInRange(roundIndex, 1, MAX_RUN_ROUND)) return { valid: false };
+  const base = inner(rest);
+  return base.valid ? ({ valid: true, params: { ...base.params, roundIndex } } as ValidationResult<E>) : base;
+}
+
+const RUN_ENDED_KEYS = ["endReason", "hits", "roundCount", "continuesUsed", "continueAds", "continueOffers", "x3Eligible", "coinsEarned", "newBest", "runsBucket"] as const;
+/** run_ended: the ten exact keys, bounded, and internally consistent (ads <= taken <= offered <= 3). */
+function validateRunEnded(p: unknown): ValidationResult<"run_ended"> {
+  if (!isRecord(p) || !hasExactKeys(p, [...RUN_ENDED_KEYS])) return { valid: false };
+  const { endReason, hits, roundCount, continuesUsed, continueAds, continueOffers, x3Eligible, coinsEarned, newBest } = p;
+  if (!isOneOf(RUN_END_REASONS, endReason) || !isOneOf(RUNS_BUCKETS, p.runsBucket)) return { valid: false };
+  if (!isIntInRange(hits, 0, MAX_RUN_ROUND) || !isIntInRange(roundCount, 0, MAX_RUN_ROUND) || hits > roundCount) return { valid: false };
+  if (!isIntInRange(continueOffers, 0, 3) || !isIntInRange(continuesUsed, 0, 3) || !isIntInRange(continueAds, 0, 3)) return { valid: false };
+  if (continueAds > continuesUsed || continuesUsed > continueOffers) return { valid: false };
+  if (!isBoolean(x3Eligible) || !isBoolean(newBest) || !isIntInRange(coinsEarned, 0, MAX_ECONOMY_COINS)) return { valid: false };
+  return {
+    valid: true,
+    params: { endReason, hits, roundCount, continuesUsed, continueAds, continueOffers, x3Eligible, coinsEarned, newBest, runsBucket: p.runsBucket as RunsBucket },
+  };
 }
 
 /** shape_completed and its SEO-practice twin: one contract, so the two can never drift apart. */
@@ -1275,8 +1353,7 @@ function validateGameCompleted(p: unknown): ValidationResult<"game_completed"> {
   const base = validateGameCompletedCoins(withoutNext);
   if (!base.valid) return base;
   if (!hasNext) return base;
-  // 0.61.0: Run rounds are interstitial-eligible like Classic games, so they may carry the next-game context too.
-  if ((p.gameType !== "shapeChallenge" && p.gameType !== "classicRun") || !isOneOf(NEXT_GAME_OUTCOMES, nextOutcome)) return { valid: false };
+  if (p.gameType !== "shapeChallenge" || !isOneOf(NEXT_GAME_OUTCOMES, nextOutcome)) return { valid: false };
   if ("ifxCell" in p && !isOneOf(INTERSTITIAL_CELL_IDS, ifxCell)) return { valid: false };
   return { valid: true, params: { ...base.params, nextOutcome, ...("ifxCell" in p ? { ifxCell: ifxCell as InterstitialCellId } : {}) } };
 }

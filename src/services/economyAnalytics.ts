@@ -61,6 +61,8 @@ export const COIN_SOURCE_REPORTING: Record<CoinSource, "game_completed" | "rewar
   ad_topup: "reward_ad_completed",
   // 0.61.0: paid in the Run round that reaches the milestone, so that round's game_completed (coinsEarned) carries it.
   run_milestone: "game_completed",
+  // 0.61.0: the Run ×3 bonus (no other event carries it).
+  run_multiplier: "coin_earned",
 };
 
 /** Every coin SINK is a coin_spent; the two progression unlocks also emit a progression_milestone. */
@@ -309,6 +311,12 @@ export function registerReturnMilestoneContext(fn: () => ReturnMilestoneContext)
   returnContext = fn;
 }
 
+/** 0.61.0: has this player played Classic Run (a finished run, or one in progress)? Read from the save; no new state. */
+function hasPlayedRuns(): boolean {
+  const runs = getSaveData().progress.classicRuns;
+  return !!runs && ((runs.lifetime?.runsFinished ?? 0) > 0 || !!runs.run);
+}
+
 /** Whole local calendar days from `from` to `to` (device time zone; DST-safe). */
 export function localDaysBetween(from: number, to: number): number {
   const a = new Date(from);
@@ -342,6 +350,7 @@ export function onDrawingCompletedForRetention(now: number = Date.now()): void {
       interstitialArm: ctx.interstitialArm,
       reminderOn: ctx.reminderOn,
       ...(ctx.ifxCell !== null && ctx.interstitialArm !== "none" ? { ifxCell: ctx.ifxCell } : {}),
+      runsPlayed: hasPlayedRuns(),
     });
     saveState();
   } catch {

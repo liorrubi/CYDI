@@ -196,6 +196,42 @@ test("analytics: every Run event the store sends is valid for the shared schema 
   assert.equal(gc.params.gameType, "classicRun");
 });
 
+test("analytics (Phase 3): run_ended once per run with its counts; x3 is coin_earned run_multiplier; rounds carry roundIndex", async () => {
+  await new Promise((r) => setTimeout(r, 20)); // earlier synchronous tests leave coin_earned batches pending: flush them first
+  reset();
+  addCoins(1000, "achievement");
+  store.delete("cydi.interstitial.v1");
+  S.startNewRun();
+  for (let i = 1; i <= 5; i++) { play(95, undefined, "bonus"); nextRound(); }
+  while (S.getRunsSave().run!.hearts > 0) { play(10, undefined, "bonus"); nextRound(); }
+  S.resolveOutOfHearts();
+  S.resolveOutOfHearts(); // a refreshed Continue screen is not a second offer
+  S.grantContinue(0, false); // via ad
+  while (S.getRunsSave().run!.hearts > 0) { play(10, undefined, "bonus"); nextRound(); }
+  S.resolveOutOfHearts();
+  S.grantContinue(1, true); // via coins
+  while (S.getRunsSave().run!.hearts > 0) { play(10, undefined, "bonus"); nextRound(); }
+  S.resolveOutOfHearts();
+  const rounds = S.getRunsSave().run!.history.length;
+  S.endActiveRun(); // declined the 3rd Continue
+  S.endActiveRun(); // idempotent: no second row
+  const ended = sent.filter((e) => e.name === "run_ended");
+  assert.equal(ended.length, 1);
+  assert.deepEqual(
+    { ...ended[0].params },
+    { endReason: "out", hits: 5, roundCount: rounds, continuesUsed: 2, continueAds: 1, continueOffers: 3, x3Eligible: true, coinsEarned: 15, newBest: true, runsBucket: "1" },
+  );
+  assert.equal(S.grantMultiplier(), 30);
+  // coin_earned is batched and flushed on a later tick
+  for (let i = 0; i < 40 && !sent.some((e) => e.name === "coin_earned" && e.params.coinSource === "run_multiplier"); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(sent.some((e) => e.name === "coin_earned" && e.params.coinSource === "run_multiplier" && e.params.amount === 30), "x3 reported apart from Classic's ad_multiplier");
+  const idx = sent.filter((e) => e.name === "game_completed").map((e) => e.params.roundIndex);
+  // (an identical row from the previous test may be dropped by the 2 s duplicate guard, so check the sequence, not its start)
+  assert.ok(idx.length >= rounds - 1 && idx.every((n, i) => i === 0 || n === (idx[i - 1] as number) + 1) && idx[idx.length - 1] === rounds, JSON.stringify(idx));
+  for (const e of sent) assert.equal(validateEventParams(e.name as never, e.params).valid, true, `${e.name} ${JSON.stringify(e.params)}`);
+  assert.equal(store.get("cydi.interstitial.v1"), undefined, "a Run never writes Classic's interstitial state");
+});
+
 test("save: the classicRuns block is optional and normalizes (older saves, partial blocks)", () => {
   reset();
   const data = getSaveData();

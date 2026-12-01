@@ -10,7 +10,7 @@
 
 import { isQaBuild } from "../analyticsIdentity";
 import { observeConfigBody } from "./interstitialConfig";
-import { parseClientRunsConfig, type RunsConfig } from "./runsConfigSchema";
+import { parseClientRunsConfig, type RunInterstitialConfig, type RunsConfig } from "./runsConfigSchema";
 
 let liveConfig: RunsConfig | null = null;
 
@@ -57,6 +57,15 @@ export function isRunContinueAdOn(): boolean {
 /** May the run summary offer the ×3 milestone-coins ad? (Platform, readiness and the daily cap are checked by the caller.) */
 export function isRunMultiplierAdOn(): boolean {
   return currentConfig()?.multiplierAd === true;
+}
+
+/**
+ * Run's own interstitial block, or null = Run interstitials OFF (absent, invalid, no answer yet - fail closed).
+ * Unlike the rewarded switches, QA builds do NOT default it on: it needs an explicit QA override that carries an
+ * `interstitial` block, so an activation test is always deliberate and isolated.
+ */
+export function getRunInterstitialConfig(): RunInterstitialConfig | null {
+  return currentConfig()?.interstitial ?? null;
 }
 
 export function _resetRunsConfigForTests(config: RunsConfig | null = null): void {

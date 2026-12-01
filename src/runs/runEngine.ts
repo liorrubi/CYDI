@@ -162,6 +162,9 @@ export type RunState = {
   justContinued: boolean;
   multiplierClaimed: boolean;
   multiplierBonus: number;
+  /** 0.61.0 telemetry (optional: runs saved by earlier test builds have none): Continue screens shown, Continues via an ad. */
+  continueOffers?: number;
+  continueAds?: number;
   status: "playing" | "out" | "ended";
   ui: RunUi;
   lastResult: LastResult | null;

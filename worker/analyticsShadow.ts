@@ -179,7 +179,7 @@ type ShadowPath = "/event" | "/events";
 export type ShadowDataPoint = { blobs: string[]; doubles: number[]; indexes: string[] };
 
 /** Bounded enum params, first match wins. Every one is a closed set in analyticsSchema. */
-const DETAIL_PARAMS = ["difficulty", "phase", "tutorialType", "productType", "rarity", "surface", "installAge", "newRank", "coinSink", "coinSource", "milestone", "cause", "notReadyCause", "skipStage", "rotationSlot", "inkStage"] as const;
+const DETAIL_PARAMS = ["difficulty", "phase", "tutorialType", "productType", "rarity", "surface", "installAge", "newRank", "coinSink", "coinSource", "milestone", "cause", "notReadyCause", "skipStage", "rotationSlot", "inkStage", "endReason"] as const;
 
 /** The schema-2 doubles (14..20) for one accepted envelope's params: economy context (0 when absent) + the reserved sampleWeight (1). */
 export function economyDoubles(params: Record<string, unknown>): number[] {
@@ -217,6 +217,9 @@ function modeFor(eventName: string, params: Record<string, unknown>): string {
   if (eventName.startsWith("social_")) return str(params.source);
   // 0.61.0: Classic Run rounds get their own mode slot ("run"), so Classic rows stay a clean, comparable series.
   if (FUNNEL.has(eventName)) return params.gameType === "playTogether" ? "multiplayer" : params.gameType === "classicRun" ? "run" : "classic";
+  // 0.61.0: Classic Run's own interstitial lane (`lane: "run"`) and run_ended rows are "run"; Classic rows stay "classic".
+  if (eventName.startsWith("interstitial_") && params.lane === "run") return "run";
+  if (eventName === "run_ended") return "run";
   if (eventName.startsWith("shape_") || eventName.startsWith("interstitial_") || eventName === "session_summary") return "classic";
   return "";
 }
@@ -276,7 +279,8 @@ function toDataPoint(checked: CheckedEnvelope, route: string, country: string, b
       // 0.57: game_completed rows carry the next-game context's nextOutcome here (no other row has both).
       // 0.58.0: ink_trial rows carry their inkSurface here (they have none of the other three); a Trial ink's Shop
       // purchase its inkTrialBefore.
-      str(params.outcome ?? params.interstitialArm ?? params.nextOutcome ?? params.inkSurface ?? params.inkTrialBefore ?? params.streakDay),
+      // 0.61.0: run_ended rows carry their lifetime-runs bucket here (they have none of the others).
+      str(params.outcome ?? params.interstitialArm ?? params.nextOutcome ?? params.inkSurface ?? params.inkTrialBefore ?? params.streakDay ?? params.runsBucket),
       detailFor(params),
     ],
     doubles: [
@@ -308,6 +312,7 @@ function toDataPoint(checked: CheckedEnvelope, route: string, country: string, b
     indexes: [`b${String(bucket).padStart(2, "0")}`],
   };
   if (eventName === "session_summary") applySessionSummaryDoubles(point.doubles, params);
+  if (eventName === "run_ended") applyRunEndedDoubles(point.doubles, params);
   return point;
 }
 
@@ -328,6 +333,20 @@ function applySessionSummaryDoubles(doubles: number[], params: Record<string, un
   doubles[9] = num(params.cap);
   doubles[10] = num(params.ifxVersion);
   doubles[11] = enumPosition(INTERSTITIAL_CELL_IDS, params.ifxCell);
+}
+
+/**
+ * 0.61.0 run_ended: its own explicit layout (none of these names exist on other events). roundCount keeps the
+ * generic double5 and coinsEarned the generic double18 (coins); endReason rides blob20 detail, runsBucket blob19.
+ *   double2 hits   double3 continuesUsed   double4 continueAds   double6 continueOffers   double7 x3Eligible   double8 newBest
+ */
+function applyRunEndedDoubles(doubles: number[], params: Record<string, unknown>): void {
+  doubles[1] = num(params.hits);
+  doubles[2] = num(params.continuesUsed);
+  doubles[3] = num(params.continueAds);
+  doubles[5] = num(params.continueOffers);
+  doubles[6] = num(params.x3Eligible);
+  doubles[7] = num(params.newBest);
 }
 
 /**

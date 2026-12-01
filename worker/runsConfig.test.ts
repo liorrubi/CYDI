@@ -73,7 +73,12 @@ test("RN3: the shared schema accepts the 0.61 Run values (Worker first, then cli
   const base = { gameType: "classicRun", category: "geometric", contentKey: "circle" };
   assert.equal(validateEventParams("game_started", base).valid, true, "game_started");
   assert.equal(validateEventParams("game_completed", { ...base, coinsEarned: 15, balanceBucket: "0_99" }).valid, true, "gc coins");
-  assert.equal(validateEventParams("game_completed", { ...base, nextOutcome: "control" }).valid, true, "Run rounds may carry the next-game context");
+  // Phase 3 (owner decision): Run has its own interstitial lane - its rounds never carry Classic's next-game context.
+  assert.equal(validateEventParams("game_completed", { ...base, nextOutcome: "control" }).valid, false, "Run rounds never carry the Classic next-game context");
+  assert.equal(validateEventParams("game_started", { ...base, roundIndex: 7 }).valid, true, "run round index");
+  assert.equal(validateEventParams("game_completed", { ...base, coinsEarned: 15, balanceBucket: "0_99", roundIndex: 12 }).valid, true, "gc round index");
+  assert.equal(validateEventParams("game_started", { gameType: "shapeChallenge", category: "geometric", contentKey: "circle", roundIndex: 1 }).valid, false, "roundIndex is Run-only");
+  assert.equal(validateEventParams("game_started", { ...base, roundIndex: 0 }).valid, false, "roundIndex >= 1");
   assert.equal(validateEventParams("result_shared", base).valid, true, "shared");
   // coin_spent run_continue: validated on the real emitted payload in src/runs/classicRuns.test.ts.
   assert.equal(validateEventParams("rewarded_ad_requested", { placement: "run_continue" }).valid, true, "rw continue");

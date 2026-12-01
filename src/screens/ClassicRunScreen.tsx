@@ -34,7 +34,7 @@ import {
 } from "../engine/soundEngine";
 import { isAndroidApp } from "../services/nativeShare";
 import { preloadRewardedAd, showRewardedAd } from "../services/ads/rewardedAds";
-import { runInterstitialCheckpoint } from "../services/ads/interstitialController";
+import { runRunInterstitialCheckpoint } from "../services/ads/runInterstitials";
 import { isRunContinueAdOn, isRunMultiplierAdOn } from "../services/ads/runsConfig";
 import { shareRunResult } from "../services/resultShare";
 import {
@@ -157,7 +157,8 @@ export default function ClassicRunScreen({ onNavigate }: Props) {
     }
     busyRef.current = true;
     try {
-      const checkpoint = runInterstitialCheckpoint(); // the same placement Classic's "Next shape" uses
+      // Run's OWN interstitial lane (OFF by default; Classic's counters are never touched): only here, between rounds.
+      const checkpoint = runRunInterstitialCheckpoint();
       if (checkpoint) await checkpoint;
     } finally {
       busyRef.current = false;

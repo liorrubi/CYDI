@@ -141,11 +141,14 @@ export const COIN_SOURCES = [
   "ad_topup",
   /** 0.61.0: a Classic Runs milestone (cumulative run hits), reported on that round's game_completed. */
   "run_milestone",
+  /** 0.61.0: the Run's end-of-run ×3 (a rewarded ad; at most +150, 5 a day), reported by coin_earned. Kept apart from
+   *  Classic's ad_multiplier so neither economy series mixes in the other. */
+  "run_multiplier",
 ] as const;
 export type CoinSource = (typeof COIN_SOURCES)[number];
 
 /** The subset reported by the coin_earned event (sources no existing event carries). Appended only. */
-export const COIN_EARNED_SOURCES = ["achievement", "daily_chest", "chest_payout", "daily_prize", "daily_streak"] as const satisfies readonly CoinSource[];
+export const COIN_EARNED_SOURCES = ["achievement", "daily_chest", "chest_payout", "daily_prize", "daily_streak", "run_multiplier"] as const satisfies readonly CoinSource[];
 export type CoinEarnedSource = (typeof COIN_EARNED_SOURCES)[number];
 
 /**

@@ -23,6 +23,9 @@ export const PLAY_PATH = "/play";
  */
 export const CLASSIC_PATH = "/play/classic";
 
+/** 0.61.0 Classic Runs, the endless memory run - its own address so a reload, Back and a shared result land on it. */
+export const RUNS_PATH = "/play/runs";
+
 /**
  * The bare Play Together join page. The lobby's room-code card tells guests to
  * "Enter it at playcydi.com/join", so this address must open the join form rather

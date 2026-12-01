@@ -82,6 +82,12 @@ export type SaveData = {
       /** A streak of `from` (2+) days ended and started again on `day`. */
       restarted?: { from: number; day: string };
     };
+    /**
+     * 0.61.0 Classic Runs: the active run (resumable after a kill), bests, lifetime stats (achievement progress), the
+     * per-local-day milestone cap and ×3 count, and the Run tutorial. Optional: older saves have none - always read
+     * through runs/runStore.ts, which normalizes it. Travels with Backup & Transfer like every other progress.
+     */
+    classicRuns?: import("../runs/runSaveModel").ClassicRunsSave;
     /** 0.59.0 per-local-day Rewarded limits: Category Unlock Now (once a day) and x3run minimum-only grants (3 a day). */
     adLimits?: { date: string; unlockNowUsed: boolean; minBonusGrants: number };
     successfulDrawings: number;

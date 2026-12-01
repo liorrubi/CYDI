@@ -64,7 +64,12 @@ import {
   type PresentOutcome,
 } from "./interstitialAds";
 
-const ELIGIBLE_GAME_TYPE: GameType = "shapeChallenge";
+/**
+ * 0.61.0: Classic Runs rounds count exactly like Classic games (same cadence, caps, experiment cells - nothing in the
+ * ad settings changes). Runs run the checkpoint only on "Next round", never after a Run rewarded ad in the same cycle.
+ */
+const ELIGIBLE_GAME_TYPES: readonly GameType[] = ["shapeChallenge", "classicRun"];
+const isEligibleGameType = (gameType: GameType) => ELIGIBLE_GAME_TYPES.includes(gameType);
 
 type TrackFn = <E extends AnalyticsEventName>(eventName: E, params: EventParamsMap[E]) => void;
 
@@ -236,7 +241,7 @@ export function beginInterstitialResultCycle(): void {
 
 /** A completed, scored round. Only an eligible game type advances anything. */
 export function recordInterstitialGameCompleted(gameType: GameType): void {
-  if (gameType !== ELIGIBLE_GAME_TYPE) return;
+  if (!isEligibleGameType(gameType)) return;
   const who = participation();
   if (who === null) return;
   const decision = recordEligibleCompletion(loadState(storage), who.cadence, who.sessionCap, sessionIdSource(), who.arm, who.secondOpportunityEligible);
@@ -446,7 +451,7 @@ export function runInterstitialCheckpoint(): Promise<boolean> | null {
  * a previous session is stale and dropped without an event.
  */
 export function recordInterstitialGameStarted(gameType: GameType): void {
-  if (gameType !== ELIGIBLE_GAME_TYPE) return;
+  if (!isEligibleGameType(gameType)) return;
   // Any Classic game_started drops the previous next-game context: only a fresh marker below can set a new one.
   nextGameContext = null;
   const state = loadState(storage);
@@ -473,7 +478,7 @@ function nextGameOutcomeOf(arm: InterstitialArm, outcome: InterstitialOutcome): 
  * belongs to another analytics session. The result is spread into game_completed's params.
  */
 export function takeNextGameContext(gameType: GameType): NextGameContext | null {
-  if (gameType !== ELIGIBLE_GAME_TYPE) return null;
+  if (!isEligibleGameType(gameType)) return null;
   const ctx = nextGameContext;
   nextGameContext = null;
   if (ctx === null || ctx.sessionId !== sessionIdSource()) return null;

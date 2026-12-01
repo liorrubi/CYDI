@@ -80,6 +80,8 @@ type DailyState = "unknown" | "played" | "not-played";
 
 type GameHubProps = {
   onPlayClassic: () => void;
+  /** 0.61.0 Classic Runs (/play/runs). */
+  onPlayRuns: () => void;
   onDailyChallenge: () => void;
   onCreate: () => void;
   /** The full My Challenges screen, which also owns deleting. */
@@ -118,7 +120,7 @@ function challengeAsShape(challenge: Challenge): ShapeDefinition {
 }
 
 export default function GameHub({
-  onPlayClassic,
+  onPlayClassic, onPlayRuns,
   onDailyChallenge,
   onCreate,
   onMyChallenges,
@@ -221,6 +223,15 @@ export default function GameHub({
                 Play Classic
               </button>
             </div>
+          </div>
+
+          <div className="site-hub-card site-hub-runs">
+            <span className="site-hub-eyebrow site-hub-eyebrow-classic">Solo · new</span>
+            <h3 className="site-hub-cardtitle">Classic Run</h3>
+            <p className="site-hub-cardtext">Endless shapes, three hearts. How many can you draw from memory in a row?</p>
+            <button type="button" className="site-hub-cta site-hub-cta-primary" onClick={onPlayRuns}>
+              Start a run
+            </button>
           </div>
 
           <div className="site-hub-card site-hub-daily">

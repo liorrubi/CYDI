@@ -1,3 +1,4 @@
+import { getRunsSave, hasActiveRun } from "../runs/runStore";
 import { lazy, Suspense, type ReactNode } from "react";
 import { Capacitor } from "@capacitor/core";
 import AppHeader from "../components/AppHeader";
@@ -15,7 +16,7 @@ import {
   toPlay,
   toPlayTogether,
   toSettings,
-  toShapeChallenge,
+  toShapeChallenge, toClassicRuns,
   toShop,
   toSpecialChallenge,
 } from "../app/routes";
@@ -52,6 +53,7 @@ const GameHub = lazy(() => import("../site/GameHub"));
 const CLASSIC_TILE_SHAPE_ID = "univ-compass";
 
 const MODE_ICON: Record<string, ReactNode> = {
+  runs: <span className="app-mode-runs-icon">♥</span>,
   passPlay: <TwoPlayersIcon size={26} />,
   multiplayer: <GroupIcon size={26} />,
 };
@@ -99,12 +101,21 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
    * Copy is one line each, because the whole point is to be understood without
    * reading. Web is untouched: this array is only consumed in the native branch.
    */
-  const MODES: { id: HomeMode; name: string; sub: string; go: () => void }[] = [
+  const runsSave = getRunsSave();
+  const MODES: { id: HomeMode | "runs"; name: string; sub: string; go: () => void }[] = [
     {
       id: "classic",
       name: "Classic",
       sub: "Solo · the core CYDI challenge",
       go: () => handleSelect(toShapeChallenge()),
+    },
+    // 0.61.0 Classic Runs: a separate, prominent entry right under Classic (Classic itself is unchanged). Not a
+    // HomeMode: the web tab strip and its game_mode_selected enum stay exactly as they were.
+    {
+      id: "runs",
+      name: "Classic Run",
+      sub: hasActiveRun(runsSave) ? `Resume · ${runsSave.run!.hits} hits so far` : "Endless · how many can you remember?",
+      go: () => handleSelect(toClassicRuns()),
     },
     { id: "passPlay", name: "2 Players", sub: "Two players · one device", go: () => handleMode("passPlay") },
     {
@@ -199,6 +210,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
         <Suspense fallback={<div className="home-cards" />}>
           <GameHub
             onPlayClassic={() => handleSelect(toShapeChallenge())}
+            onPlayRuns={() => handleSelect(toClassicRuns())}
             onDailyChallenge={() => handleSelect(toDailyChallenge())}
             onCreate={() => handleSelect(toCreate())}
             onMyChallenges={() => handleSelect(toList())}
@@ -231,6 +243,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
               {mode.id === "classic" && personalBest !== null && (
                 <span className="app-mode-best">Best {personalBest}</span>
               )}
+              {mode.id === "runs" && runsSave.best > 0 && <span className="app-mode-best">Best {runsSave.best} hits</span>}
             </span>
             <span className="app-mode-go" aria-hidden="true">
               &rsaquo;

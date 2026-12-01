@@ -49,6 +49,7 @@ import {
 import { ADS_CONFIG_KV_KEY, isValidRemoteAdsConfig, parseRemoteAdsConfig } from "../src/services/ads/remoteAdsConfigSchema";
 import { INK_TRIAL_KV_KEY, isValidStoredInkTrialConfig, parseStoredInkTrialConfig, type InkTrialConfig } from "../src/services/ads/inkTrialConfigSchema";
 import { COIN_OFFER_KV_KEY, isValidStoredCoinOfferConfig, parseStoredCoinOfferConfig, type CoinOfferConfig } from "../src/services/ads/coinOfferConfigSchema";
+import { RUNS_CONFIG_KV_KEY, isValidStoredRunsConfig, parseStoredRunsConfig, type RunsConfig } from "../src/services/ads/runsConfigSchema";
 import { RETENTION_KV_KEY, isValidStoredRetentionConfig, parseStoredRetentionConfig, type RetentionConfig } from "../src/services/ads/retentionConfigSchema";
 import {
   INTERSTITIAL_CONFIG_KV_KEY,
@@ -624,16 +625,19 @@ export async function handleInterstitialConfigGet(request: Request, env: Env): P
     // ignore unknown top-level keys (parseInterstitialV3Body), so they are unaffected.
     // `coin` (0.59.0+): the coin-offer flags, same pattern - own key, own validator, omitted when absent/invalid (= OFF).
     // `retention` (0.60.0+): the streak-reminder switch, same pattern (absent/invalid = OFF).
-    const [experiments, ink, coin, retention] = await Promise.all([
+    // `runs` (0.61.0+): the Classic Runs ad switches (Continue ad, ×3 ad), same pattern (absent/invalid = OFF).
+    const [experiments, ink, coin, retention, runs] = await Promise.all([
       readValidInterstitialExperiments(env),
       readValidInkTrialConfig(env),
       readValidCoinOfferConfig(env),
       readValidRetentionConfig(env),
+      readValidRunsConfig(env),
     ]);
     if (experiments !== null) body.experiments = experiments;
     if (ink !== null) body.ink = ink;
     if (coin !== null) body.coin = coin;
     if (retention !== null) body.retention = retention;
+    if (runs !== null) body.runs = runs;
   }
   return new Response(JSON.stringify(body), {
     headers: {
@@ -672,6 +676,33 @@ async function readValidCoinOfferConfig(env: Env): Promise<CoinOfferConfig | nul
   } catch {
     return null;
   }
+}
+
+/** Never throws and never 500s: a missing, unreadable or invalid Runs config means both Run ad placements OFF (key omitted). */
+async function readValidRunsConfig(env: Env): Promise<RunsConfig | null> {
+  try {
+    const raw = await env.CONTENT_KV.get(RUNS_CONFIG_KV_KEY);
+    return raw === null ? null : parseStoredRunsConfig(raw);
+  } catch {
+    return null;
+  }
+}
+
+// The 0.61.0 Classic Runs ad switches: their OWN key, served only as the `runs` key of the v3 interstitial config
+// response. A PUT replaces the whole object, validated strictly before anything is written (same admin gate).
+export async function handleRunsConfigPut(request: Request, env: Env): Promise<Response> {
+  if (!isContentAdminAuthorized(request, env)) return jsonNoStore({ error: "unauthorized" }, 401);
+  let parsed: unknown;
+  try {
+    parsed = await request.json();
+  } catch {
+    return jsonNoStore({ error: "invalid json" }, 400);
+  }
+  if (!isValidStoredRunsConfig(parsed)) {
+    return jsonNoStore({ error: "body must be exactly { version: 1-1000000, continueAd: boolean, multiplierAd: boolean }" }, 400);
+  }
+  await env.CONTENT_KV.put(RUNS_CONFIG_KV_KEY, JSON.stringify(parsed));
+  return jsonNoStore({ ok: true, runs: parsed });
 }
 
 /** Never throws and never 500s: a missing, unreadable or invalid retention config means reminders OFF (key omitted). */
@@ -1276,6 +1307,7 @@ export default {
     if (url.pathname === "/api/config/ads/ink" && request.method === "PUT") return handleInkTrialConfigPut(request, env);
     if (url.pathname === "/api/config/ads/coin" && request.method === "PUT") return handleCoinOfferConfigPut(request, env);
     if (url.pathname === "/api/config/ads/retention" && request.method === "PUT") return handleRetentionConfigPut(request, env);
+    if (url.pathname === "/api/config/ads/runs" && request.method === "PUT") return handleRunsConfigPut(request, env);
 
     if (url.pathname === "/api/daily/current" && request.method === "GET") return forwardToDailyDO(request, env, "/current");
     if (url.pathname === "/api/daily/submit" && request.method === "POST") return forwardToDailyDO(request, env, "/submit");

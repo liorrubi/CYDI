@@ -61,7 +61,7 @@ test("R1: `retention` rides the v3 body only; legacy and ?v=2 bodies are unchang
   assert.equal(v2.text, before.v2, "0.56 body byte-identical");
   assert.equal(legacy.reads, 1);
   assert.equal(v2.reads, 1, "the retention key is never read for legacy / v2");
-  assert.equal(v3.reads, 5, "v3: base + experiments + ink + coin + retention");
+  assert.equal(v3.reads, 6, "v3: base + experiments + ink + coin + retention + runs (0.61.0)");
   const body = JSON.parse(v3.text);
   assert.deepEqual(body.retention, RETENTION);
   const { retention: _r, ...rest } = body;

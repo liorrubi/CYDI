@@ -205,11 +205,22 @@ const PROD_REWARDED_INK_UNIT: Record<AdPlatform, string> = {
 };
 
 /**
+ * 0.61.0: the Classic Runs production rewarded unit (AdMob "CYDI Rewarded - Run", NOT created yet - owner approval
+ * pending). Not configured = "" = Run ad offers cannot be served (fail-closed: Runs then show their coin alternatives
+ * only), never a fallback onto the Coin unit.
+ */
+const PROD_REWARDED_RUN_UNIT: Record<AdPlatform, string> = {
+  android: env((e) => e.VITE_ADMOB_REWARDED_RUN_ANDROID),
+  ios: env((e) => e.VITE_ADMOB_REWARDED_RUN_IOS),
+};
+
+/**
  * The rewarded unit for a logical unit: "coin" = the long-standing production rewarded unit (unchanged ID), "ink" =
  * the Ink Trial unit. Dev / internal-test builds always get Google's rewarded TEST unit for both - test ads only,
  * while the two logical paths stay distinct in the app (placement and RewardedUnit).
  */
-export function getRewardedAdUnitId(unit: "coin" | "ink", platform: AdPlatform): string {
+export function getRewardedAdUnitId(unit: "coin" | "ink" | "run", platform: AdPlatform): string {
   if (unit === "coin") return getAdUnitId("rewarded", platform);
-  return isAdTestingEnvironment() ? GOOGLE_TEST_AD_UNITS.rewarded[platform] : PROD_REWARDED_INK_UNIT[platform];
+  if (isAdTestingEnvironment()) return GOOGLE_TEST_AD_UNITS.rewarded[platform];
+  return unit === "run" ? PROD_REWARDED_RUN_UNIT[platform] : PROD_REWARDED_INK_UNIT[platform];
 }

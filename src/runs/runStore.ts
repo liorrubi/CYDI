@@ -1,0 +1,257 @@
+/*
+ * © 2026 Lior Rubinovich. All rights reserved.
+ * Unauthorized copying, modification, distribution, or commercial use is prohibited.
+ */
+// Classic Runs (0.61.0) - storage and side effects around the pure engine (runEngine.ts).
+//
+// Persistence: one optional save block, progress.classicRuns, normalized on every read (older saves have none).
+// Reward safety, the codebase's established rule (achievementRewards.ts, drawingStreakStore.ts): STATE FIRST, COINS
+// SECOND. A round's commit marker (run.lastCommittedRound), the Collection change and the run/lifetime/day counters
+// land in ONE updateSaveData write; only then are coins credited. A kill in between can at worst lose that round's
+// coins - it can never pay twice, and a resumed or re-rendered round is never committed again.
+import { getAllShapes, getCategories, getShapesForCategory } from "../content/contentRepository";
+import { trackEvent } from "../services/analytics";
+import { withGameCoins } from "../services/economyAnalytics";
+import { addCoins, getCoins, spendCoins } from "../services/coinsStore";
+import { getSaveData, updateSaveData } from "../services/saveStore";
+import { getCategoryCompletedCount, getCompletedShapeIds, getFrontierIndex, getProgress, markShapeCompleted, normalizeProgress } from "../services/shapeChallengeProgress";
+import { getUnlockedCategoryIds, nextCategoryUnlockPrice } from "../services/categoryUnlockStore";
+import { bankNewAchievements } from "../services/achievementRewards";
+import { recordStreakActivity } from "../services/drawingStreakStore";
+import { recordSuccessfulDrawing } from "../services/successfulDrawingsStore";
+import { beginInterstitialResultCycle, recordInterstitialGameCompleted, recordInterstitialGameStarted, takeNextGameContext } from "../services/ads/interstitialController";
+import type { CategoryId } from "../engine/shapeLibrary";
+import { normalizeRunsSave, type ClassicRunsSave, type RunLifetime, type RunTutorialStep } from "./runSaveModel";
+export type { ClassicRunsSave, RunLifetime, RunTutorialStep } from "./runSaveModel";
+import {
+  CLASSIC_COMPLETE_SCORE, MAX_HEARTS, MULTIPLIER, advance, applyContinue, canContinue, commitRound, continuePrice, multiplierBonus, newRun, pickRound,
+  type ClassicView, type LastResult, type RunState,
+} from "./runEngine";
+
+export function getRunsSave(): ClassicRunsSave {
+  const s = normalizeRunsSave(getSaveData().progress.classicRuns);
+  // A pending round whose shape no longer exists (catalog change) is dropped, never rendered.
+  if (s.run?.pending && !getAllShapes().some((x) => x.id === s.run!.pending!.shapeId)) return { ...s, run: { ...s.run, pending: null, status: "ended", ui: "summary" } };
+  return s;
+}
+function writeRuns(mutator: (s: ClassicRunsSave) => ClassicRunsSave): ClassicRunsSave {
+  let out: ClassicRunsSave | null = null;
+  updateSaveData((data) => {
+    out = mutator(normalizeRunsSave(data.progress.classicRuns));
+    data.progress.classicRuns = out;
+  });
+  return out!;
+}
+
+export const hasActiveRun = (s: ClassicRunsSave = getRunsSave()) => !!s.run && s.run.status !== "ended";
+
+/** The player's real Classic state, as the engine needs it. */
+export function classicView(): ClassicView {
+  const progress = getProgress();
+  const unlocked = getUnlockedCategoryIds();
+  const cats = getCategories();
+  const accessible = cats.filter((c) => unlocked.includes(c.id) || getCategoryCompletedCount(progress, c.id) > 0).map((c) => c.id);
+  const frontier: Record<string, string | undefined> = {};
+  const completed: Record<string, string[]> = {};
+  for (const c of cats) {
+    const shapes = getShapesForCategory(c.id);
+    frontier[c.id] = shapes[getFrontierIndex(progress, c.id, shapes)]?.id;
+    completed[c.id] = getCompletedShapeIds(progress, c.id);
+  }
+  return {
+    shapes: getAllShapes(), accessible, frontier, completed, bestScores: progress.bestScores, nextUnlockPrice: nextCategoryUnlockPrice(),
+    categoryName: (id) => cats.find((c) => c.id === id)?.name ?? id,
+  };
+}
+
+// ---------------- run lifecycle ----------------
+function withNextRound(s: ClassicRunsSave, run: RunState): ClassicRunsSave {
+  const firstEverRun = s.lifetime.runsFinished === 0 && Object.values(getProgress().bestScores).length === 0;
+  return { ...s, run: { ...run, ui: "round", pending: pickRound(run, classicView(), s.recent, firstEverRun) } };
+}
+
+/** Ends the active run (if any) and counts it once. Returns the achievements it unlocked (paid, pending reveal). */
+export function endActiveRun(): string[] {
+  let ended = false;
+  writeRuns((s) => {
+    const r = s.run;
+    if (!r || r.status === "ended") return s;
+    ended = true;
+    return {
+      ...s,
+      run: { ...r, pending: null, status: "ended", ui: "summary" },
+      best: Math.max(s.best, r.hits),
+      cleanBest: r.continuesUsed > 0 ? s.cleanBest : Math.max(s.cleanBest, r.hits),
+      lifetime: { ...s.lifetime, runsFinished: s.lifetime.runsFinished + 1 },
+    };
+  });
+  if (!ended) return [];
+  const ids = bankNewAchievements(getProgress(), { pending: true }).map((a) => a.id);
+  if (ids.length) writeRuns((s) => ({ ...s, bannerQueue: [...s.bannerQueue, ...ids] }));
+  return ids;
+}
+
+/** The summary showed (and the player collected) this achievement's banner. */
+export function popAchievementBanner(id: string): void {
+  writeRuns((s) => ({ ...s, bannerQueue: s.bannerQueue.filter((x) => x !== id) }));
+}
+
+export function startNewRun(): ClassicRunsSave {
+  endActiveRun();
+  return writeRuns((s) => withNextRound({ ...s, tutorial: { ...s.tutorial, introSeen: true } }, newRun(`r${Date.now().toString(36)}`)));
+}
+
+/** "Next round" from a playing result (only when this round was committed and no round is pending). */
+export function startNextRound(): ClassicRunsSave {
+  return writeRuns((s) => (s.run && s.run.status === "playing" && !s.run.pending ? withNextRound(s, advance(s.run)) : s));
+}
+
+/** Persists peek/drawing progress of the CURRENT pending round (ignored if the round changed meanwhile). */
+export function patchPending(runId: string, round: number, patch: Partial<NonNullable<RunState["pending"]>>): void {
+  writeRuns((s) => (s.run?.pending && s.run.runId === runId && s.run.round === round ? { ...s, run: { ...s.run, pending: { ...s.run.pending, ...patch } } } : s));
+}
+
+export function setRunUi(ui: RunState["ui"]): ClassicRunsSave {
+  return writeRuns((s) => (s.run ? { ...s, run: { ...s.run, ui } } : s));
+}
+
+/** game_started for the pending round (at the end of its peek), and the interstitial continuation hook. */
+export function reportRoundStarted(shapeId: string): void {
+  const def = getAllShapes().find((s) => s.id === shapeId);
+  if (!def) return;
+  trackEvent("game_started", { gameType: "classicRun", category: def.category as CategoryId, contentKey: shapeId });
+  recordInterstitialGameStarted("classicRun");
+}
+
+/**
+ * Scores the pending round once and applies everything it earned. Order: one save write (commit marker + Collection
+ * + run/lifetime/day counters) -> coins -> streak/achievements -> analytics -> interstitial cadence.
+ */
+export function commitScoredRound(score: number, attempt: LastResult["attempt"]): ClassicRunsSave {
+  const before = getRunsSave();
+  if (!before.run?.pending) return before;
+  const view = classicView();
+  const res = commitRound(before.run, view, score, before.today.milestoneCoins);
+  if (!res) return setRunUi("result"); // already committed: no second reward
+  const r = res.run;
+  const pendTier = before.run.pending.tier;
+  const newBest = !before.run.pbCelebrated && before.best >= 3 && r.hits === before.best + 1;
+
+  const mutate = (s: ClassicRunsSave): ClassicRunsSave => {
+    const lt = s.lifetime;
+    return {
+      ...s,
+      recent: [...s.recent, res.record.shapeId].slice(-80),
+      today: { ...s.today, milestoneCoins: s.today.milestoneCoins + res.milestoneCoins },
+      lifetime: {
+        ...lt,
+        totalHits: lt.totalHits + (res.record.hit ? 1 : 0),
+        bestRun: Math.max(lt.bestRun, r.hits),
+        bestCleanRun: r.continuesUsed === 0 ? Math.max(lt.bestCleanRun, r.hits) : lt.bestCleanRun,
+        bestInARow: Math.max(lt.bestInARow, r.maxInARow),
+        reachedFiveHearts: lt.reachedFiveHearts || r.hearts >= MAX_HEARTS,
+        tier5Hits: lt.tier5Hits + (res.record.hit && pendTier === 5 ? 1 : 0),
+        bestAfterContinue: r.continuesUsed > 0 ? Math.max(lt.bestAfterContinue, r.hits - r.hitsAtContinue) : lt.bestAfterContinue,
+      },
+      run: {
+        ...r, pbCelebrated: r.pbCelebrated || newBest, ui: "result",
+        lastResult: {
+          record: res.record, attempt, classicCoins: res.classic?.coins ?? 0, classicLine: res.classicLine,
+          milestoneCoins: res.milestoneHits !== null ? res.milestoneCoins : null, milestoneHits: res.milestoneHits, capped: res.capped,
+          heartDelta: res.heartDelta, celebrate: res.celebrate, newBest, achievements: [],
+        },
+      },
+    };
+  };
+  // ONE write: the commit marker, the run/lifetime/day counters AND the Collection change (completion / new best).
+  let saved = before;
+  updateSaveData((data) => {
+    const cur = normalizeRunsSave(data.progress.classicRuns);
+    if (!cur.run || cur.run.runId !== before.run!.runId || cur.run.lastCommittedRound >= before.run!.round) return; // raced: already committed
+    saved = mutate(cur);
+    data.progress.classicRuns = saved;
+    const c = res.classic;
+    if (c) {
+      let p = data.progress.shapeChallenge;
+      if (c.completes) p = markShapeCompleted(p, c.category, c.shapeId);
+      if (c.newBest !== null) p = { ...p, bestScores: { ...p.bestScores, [c.shapeId]: c.newBest } };
+      data.progress.shapeChallenge = normalizeProgress(p);
+    }
+  });
+  if (saved === before) return setRunUi("result");
+
+  // Coins only after the commit marker is saved.
+  if (res.classic && res.classic.coins > 0) addCoins(res.classic.coins, "shape_stars");
+  if (res.milestoneCoins > 0) addCoins(res.milestoneCoins, "run_milestone");
+  if (score >= CLASSIC_COMPLETE_SCORE) recordSuccessfulDrawing();
+  // Every scored Run round is one of today's Drawing Streak drawings; the key makes a resumed round count once.
+  recordStreakActivity("classic", { key: `run:${r.runId}:${r.round}` });
+  const unlocked = bankNewAchievements(getProgress(), { pending: true }).map((a) => a.id);
+
+  const def = getAllShapes().find((s) => s.id === res.record.shapeId);
+  if (def) {
+    const base = { gameType: "classicRun" as const, category: def.category as CategoryId, contentKey: def.id };
+    trackEvent("game_completed", { ...withGameCoins(base, res.record.coins), ...takeNextGameContext("classicRun") });
+  }
+  beginInterstitialResultCycle();
+  recordInterstitialGameCompleted("classicRun");
+
+  return unlocked.length
+    ? writeRuns((s) => (s.run?.lastResult ? { ...s, bannerQueue: [...s.bannerQueue, ...unlocked], run: { ...s.run, lastResult: { ...s.run.lastResult, achievements: unlocked } } } : s))
+    : saved;
+}
+
+export function markResultFxPlayed(round: number): void {
+  writeRuns((s) => (s.run?.lastResult && s.run.lastCommittedRound === round ? { ...s, run: { ...s.run, lastResult: { ...s.run.lastResult, fxPlayed: true } } } : s));
+}
+
+/** From a result: to the Continue screen, the summary, or nothing (the caller then starts the next round). */
+export function resolveOutOfHearts(): { ended: string[] | null; save: ClassicRunsSave } {
+  const s = getRunsSave();
+  if (!s.run || s.run.status !== "out") return { ended: null, save: s };
+  if (canContinue(s.run)) return { ended: null, save: setRunUi("over") };
+  const ended = endActiveRun();
+  return { ended, save: getRunsSave() };
+}
+
+/** Continue granted (ad watched, or coins). `expectedUsed` guards double taps: each Continue is granted once. */
+export function grantContinue(expectedUsed: number, viaCoins: boolean): boolean {
+  const s = getRunsSave();
+  if (!s.run || !canContinue(s.run) || s.run.continuesUsed !== expectedUsed) return false;
+  const price = continuePrice(s.run);
+  if (viaCoins && getCoins() < price) return false;
+  writeRuns((cur) => (cur.run ? withNextRound(cur, applyContinue(cur.run)) : cur)); // state first...
+  if (viaCoins) spendCoins(price, "run_continue"); // ...then the coins (a kill in between favours the player)
+  return true;
+}
+
+/** ×3 granted (ad watched). Marks the run first, then credits the capped bonus once. Returns the coins credited. */
+export function grantMultiplier(): number {
+  const s = getRunsSave();
+  if (!s.run) return 0;
+  const bonus = multiplierBonus(s.run);
+  if (bonus <= 0 || s.today.multipliers >= MULTIPLIER.dailyCap) return 0;
+  writeRuns((cur) => (cur.run ? { ...cur, run: { ...cur.run, multiplierClaimed: true, multiplierBonus: bonus }, today: { ...cur.today, multipliers: cur.today.multipliers + 1 } } : cur));
+  addCoins(bonus, "ad_multiplier");
+  return bonus;
+}
+
+export function canOfferMultiplier(s: ClassicRunsSave = getRunsSave()): boolean {
+  return !!s.run && multiplierBonus(s.run) > 0 && s.today.multipliers < MULTIPLIER.dailyCap;
+}
+
+// ---------------- tutorial ----------------
+export function markTutorialSeen(step: RunTutorialStep): void {
+  writeRuns((s) => ({ ...s, tutorial: { ...s.tutorial, seen: [...new Set([...s.tutorial.seen, step])] } }));
+}
+export function skipTutorial(): void {
+  writeRuns((s) => ({ ...s, tutorial: { ...s.tutorial, skipped: true, introSeen: true } }));
+}
+export function replayTutorial(): void {
+  writeRuns((s) => ({ ...s, tutorial: { introSeen: false, skipped: false, seen: [] } }));
+}
+
+/** Achievement progress for app/achievements.ts (computeAchievementStats). */
+export function getRunLifetime(): RunLifetime {
+  return getRunsSave().lifetime;
+}

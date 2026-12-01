@@ -242,6 +242,8 @@ test("activity streak (store): opening the app or a practice replay records noth
   assert.deepEqual(callers.sort(), [
     "components/multiplayer/PlayTogetherRoom.tsx:1",
     "components/passplay/PassPlayGame.tsx:1",
+    // 0.61.0 Classic Runs: every scored Run round, keyed per round so a resumed round counts once.
+    "runs/runStore.ts:1",
     "screens/ArtistPackScreen.tsx:1",
     "screens/DailyChallengeScreen.tsx:1",
     "screens/MegaChallengeScreen.tsx:1",
@@ -257,6 +259,8 @@ test("activity streak (store): opening the app or a practice replay records noth
   assert.ok(mp.includes("if (drawn) drewRoundsRef.current.add(snapshot.roundIndex);"), "a round is marked drawn only when a real drawing is submitted");
   const pp = fs.readFileSync(path.join(root, "components/passplay/PassPlayGame.tsx"), "utf8");
   assert.ok(pp.includes('if (emptyTurnsRef.current === 0) recordStreakActivity("two_players", { key:'), "2 Players: a round everyone drew in, keyed per round");
+  const runs = fs.readFileSync(path.join(root, "runs/runStore.ts"), "utf8");
+  assert.ok(runs.includes('recordStreakActivity("classic", { key: `run:${r.runId}:${r.round}` })'), "Classic Runs: one drawing per scored round, keyed per run round");
 });
 
 test("category purchase order: one count drives the price (1,000 / 1,250 / 1,500) and the analytics ordinal", () => {

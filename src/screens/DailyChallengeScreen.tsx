@@ -32,8 +32,8 @@ import { STREAK_DAY_DRAWINGS, type StreakCompletion } from "../app/drawingStreak
 import StreakChip from "../components/StreakChip";
 import StreakProgressChip from "../components/StreakProgressChip";
 import { withGameCoins } from "../services/economyAnalytics";
-import { dailyChallengeShareUrl } from "../services/dailyChallengeShare";
-import { genericShareUrl, shareOrCopy } from "../services/nativeShare";
+import { shareOrCopy } from "../services/nativeShare";
+import { dailyShareData } from "../services/resultShare";
 import { getSelectedColor, isColorUnlocked, setSelectedColor } from "../services/penColorStore";
 import { consumeInkTrialUse, getActiveInkTrial, markInkTrialStarted, resolveEffectiveInk, setInkTrialOverlay } from "../services/inkTrialStore";
 import { doesActiveTrialApplyOn } from "../services/ads/inkTrialConfig";
@@ -218,12 +218,10 @@ export default function DailyChallengeScreen({ onNavigate, replay }: DailyChalle
     // Play Store listing (the /daily path isn't a registered App Link, and
     // location.origin is the WebView's virtual origin there anyway). The invite
     // text below is unchanged, so the "beat today's daily" framing survives.
-    const url = genericShareUrl(dailyChallengeShareUrl());
-    const outcome = await shareOrCopy({
-      title: "CYDI Daily Challenge",
-      text: "Can you beat today's CYDI Daily Challenge? Draw it from memory - no peeking!",
-      url,
-    });
+    // 0.61.0: an attributed link (utm / Play install referrer) and, once the player has a score today, that score.
+    const share = dailyShareData(yourBest);
+    const url = share.url;
+    const outcome = await shareOrCopy(share);
     if ((outcome === "shared" || outcome === "copied") && episode && shape) {
       trackEvent("result_shared", { gameType: "dailyChallenge", category: shape.category, contentKey: `daily:${episode.id}` });
     }

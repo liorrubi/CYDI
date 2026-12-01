@@ -3,6 +3,7 @@ import { getAllShapes } from "../content/contentRepository";
 import { getLegacyVisitStreakBest } from "../services/dailyStreakStore";
 import { normalizeStreak } from "./drawingStreak";
 import { getSaveData } from "../services/saveStore";
+import { normalizeRunsSave, type RunLifetime } from "../runs/runSaveModel";
 import { getSharedChallengesCount } from "../services/sharedChallengesStore";
 import { getTotalCompletedCount, type ShapeChallengeProgress } from "../services/shapeChallengeProgress";
 
@@ -19,6 +20,8 @@ export type AchievementStats = {
    */
   bestStreak: number;
   sharedChallengesCount: number;
+  /** 0.61.0 Classic Runs lifetime stats (progress.classicRuns.lifetime; zeros for players who never ran). */
+  runs: RunLifetime;
 };
 
 export type Achievement = {
@@ -44,6 +47,7 @@ export function computeAchievementStats(progress: ShapeChallengeProgress): Achie
     // Read straight from the save (not drawingStreakStore), so the streak store can pay achievements without a cycle.
     bestStreak: Math.max(getLegacyVisitStreakBest(), normalizeStreak(getSaveData().progress.drawingStreak).best),
     sharedChallengesCount: getSharedChallengesCount(),
+    runs: normalizeRunsSave(getSaveData().progress.classicRuns).lifetime,
   };
 }
 
@@ -278,7 +282,25 @@ export const ACHIEVEMENTS: Achievement[] = [
     target: 50,
     currentValue: (s) => s.sharedChallengesCount,
   },
+  // 0.61.0 Classic Runs (owner-approved Phase 1 proposal: 13 one-time rewards, 5,500 coins in total). None of these
+  // ids has a MEGA_CARDS entry, so they unlock no Mega card (megaShapeLibrary.ts) - deliberately.
+  { id: "run-first", icon: "🏁", name: "First Run", description: "Finish your first Classic Run", coinReward: 50, target: 1, currentValue: (s) => s.runs.runsFinished },
+  { id: "run-hits-10", icon: "🎯", name: "Into the Groove", description: "Score 10 hits in one Classic Run", coinReward: 100, target: 10, currentValue: (s) => s.runs.bestRun },
+  { id: "run-hits-25", icon: "🎯", name: "Run Rhythm", description: "Score 25 hits in one Classic Run", coinReward: 250, target: 25, currentValue: (s) => s.runs.bestRun },
+  { id: "run-hits-50", icon: "🏃", name: "Marathon Mind", description: "Score 50 hits in one Classic Run", coinReward: 500, target: 50, currentValue: (s) => s.runs.bestRun },
+  { id: "run-hits-100", icon: "💯", name: "Centurion", description: "Score 100 hits in one Classic Run", coinReward: 1500, target: 100, currentValue: (s) => s.runs.bestRun },
+  { id: "run-pure-25", icon: "🕊️", name: "Pure Run", description: "Reach 25 hits in a run before using any Continue", coinReward: 400, target: 25, currentValue: (s) => s.runs.bestCleanRun },
+  { id: "run-row-10", icon: "⚡", name: "In the Zone", description: "Hit 10 shapes in a row in a Classic Run", coinReward: 150, target: 10, currentValue: (s) => s.runs.bestInARow },
+  { id: "run-row-25", icon: "⚡", name: "Flawless Flow", description: "Hit 25 shapes in a row in a Classic Run", coinReward: 600, target: 25, currentValue: (s) => s.runs.bestInARow },
+  { id: "run-hearts-5", icon: "💗", name: "Full Heart", description: "Reach 5 hearts in a Classic Run", coinReward: 150, target: 1, currentValue: (s) => (s.runs.reachedFiveHearts ? 1 : 0) },
+  { id: "run-expert-10", icon: "🖋️", name: "Master Stroke", description: "Hit 10 of the hardest shapes in Classic Runs", coinReward: 300, target: 10, currentValue: (s) => s.runs.tier5Hits },
+  { id: "run-comeback", icon: "↻", name: "Comeback", description: "Score 10 more hits after a Continue", coinReward: 200, target: 10, currentValue: (s) => s.runs.bestAfterContinue },
+  { id: "run-total-250", icon: "🧠", name: "Seasoned Runner", description: "Score 250 hits across all Classic Runs", coinReward: 300, target: 250, currentValue: (s) => s.runs.totalHits },
+  { id: "run-total-1000", icon: "👑", name: "Run Legend", description: "Score 1,000 hits across all Classic Runs", coinReward: 1000, target: 1000, currentValue: (s) => s.runs.totalHits },
 ];
+
+/** 0.61.0: the Classic Runs achievements (shown under their own heading on the Achievements screen). */
+export const RUN_ACHIEVEMENT_IDS: readonly string[] = ACHIEVEMENTS.filter((a) => a.id.startsWith("run-")).map((a) => a.id);
 
 /** The achievements the Drawing Streak reaches (paid the moment a day counts, in any mode - services/achievementRewards.ts). */
 export const STREAK_ACHIEVEMENT_IDS: readonly string[] = ["streak-3", "streak-7", "streak-14", "streak-30", "streak-100"];

@@ -18,6 +18,8 @@ interface ImportMetaEnv {
   /** 0.58.0: the Ink Trial's own rewarded unit (AdMob "CYDI Rewarded - Ink Trial"). */
   readonly VITE_ADMOB_REWARDED_INK_ANDROID?: string;
   readonly VITE_ADMOB_REWARDED_INK_IOS?: string;
+  readonly VITE_ADMOB_REWARDED_RUN_ANDROID?: string;
+  readonly VITE_ADMOB_REWARDED_RUN_IOS?: string;
   readonly VITE_ADMOB_REWARDED_INTERSTITIAL_ANDROID?: string;
   readonly VITE_ADMOB_REWARDED_INTERSTITIAL_IOS?: string;
   readonly VITE_ADMOB_INTERSTITIAL_ANDROID?: string;

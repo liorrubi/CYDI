@@ -314,3 +314,43 @@ export function playChampionFanfare(): void {
   playTone(ctx, 392.0, now + 0.33, 0.9, 0.08, "sine"); // G4
   playTone(ctx, 1567.98, now + 0.55, 0.5, 0.12, "sine"); // G6 sparkle
 }
+
+// --- Classic Runs (0.61.0) ---------------------------------------------------
+// The Runs reuse the existing sounds (round win = Hit, encourage = Miss, success = milestone, champion fanfare =
+// big milestone / personal best, achievement, coins). Only these three moments are new. Same sound setting.
+
+/** A heart won back (5 hits in a row): a bright rising sparkle. */
+export function playHeartGainSound(): void {
+  if (!isSoundEnabled()) return;
+
+  const ctx = getContext();
+  if (!ctx) return;
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+
+  const now = ctx.currentTime;
+  [659.25, 987.77, 1318.51, 1661.22].forEach((frequency, i) => playTone(ctx, frequency, now + i * 0.06, 0.25, 0.13, "sine")); // E5 B5 E6 G#6
+}
+
+/** A Continue granted (+2 hearts): a short warm lift back into play. */
+export function playRunContinueSound(): void {
+  if (!isSoundEnabled()) return;
+
+  const ctx = getContext();
+  if (!ctx) return;
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+
+  const now = ctx.currentTime;
+  [523.25, 783.99, 1046.5].forEach((frequency, i) => playTone(ctx, frequency, now + i * 0.08, 0.3, 0.14, "sine")); // C5 G5 C6
+}
+
+/** A run ended: a calm resolving cadence - never a "game over" buzzer. */
+export function playRunEndSound(): void {
+  if (!isSoundEnabled()) return;
+
+  const ctx = getContext();
+  if (!ctx) return;
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+
+  const now = ctx.currentTime;
+  [392, 329.63, 523.25].forEach((frequency, i) => playTone(ctx, frequency, now + i * 0.14, 0.4, 0.13, "triangle")); // G4 E4 C5
+}

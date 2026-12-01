@@ -52,8 +52,9 @@ beforeEach(() => {
 const COIN = "shape_challenge_double_reward" as const;
 const INK = "shape_challenge_ink_trial" as const;
 
-test("placements map to units: the three Ink Trial placements -> ink, every other placement -> coin", () => {
-  for (const p of REWARDED_AD_PLACEMENTS) assert.equal(rewardedUnitFor(p), p.endsWith("_ink_trial") ? "ink" : "coin", p);
+test("placements map to units: the three Ink Trial placements -> ink, the two Run placements -> run (0.61.0), every other placement -> coin", () => {
+  for (const p of REWARDED_AD_PLACEMENTS) assert.equal(rewardedUnitFor(p), p.endsWith("_ink_trial") ? "ink" : p.startsWith("run_") ? "run" : "coin", p);
+  assert.equal(getRewardedAdUnitId("run", "android"), "ca-app-pub-3940256099942544/5224354917", "dev/test builds: Google test rewarded unit, never production");
 });
 
 test("unit IDs: coin = the existing rewarded unit resolver (unchanged); dev/test builds use Google's test unit for BOTH", () => {

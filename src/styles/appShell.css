@@ -2240,3 +2240,13 @@
     gap: 8px;
   }
 }
+
+/* 0.61.0 Classic Runs: its own Home tile, right under Classic. */
+.app-shell .app-mode-runs {
+  --app-accent: #e0466b;
+}
+.app-shell .app-mode-runs-icon {
+  font-size: 26px;
+  line-height: 1;
+  color: #e0466b;
+}

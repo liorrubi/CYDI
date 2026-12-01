@@ -120,7 +120,12 @@ test("every current coin grant/spend call site names its source/sink - the audit
     "screens/ShapeChallengeScreen.tsx:addCoins:ad_topup",
     "services/drawingStreakStore.ts:addCoins:daily_streak",
     "services/drawingStreakStore.ts:spendCoins:streak_save",
-  ].sort(), "16 grants + 9 spends (the chest's daily/paid pair is one call; achievements: one payer, pending or not) - a new call site must be added here deliberately");
+    // 0.61.0 Classic Runs: Classic star delta on genuine Collection progress, the run milestone, the ×3 bonus, a coin Continue.
+    "runs/runStore.ts:addCoins:shape_stars",
+    "runs/runStore.ts:addCoins:run_milestone",
+    "runs/runStore.ts:addCoins:ad_multiplier",
+    "runs/runStore.ts:spendCoins:run_continue",
+  ].sort(), "19 grants + 10 spends (the chest's daily/paid pair is one call; achievements: one payer, pending or not) - a new call site must be added here deliberately");
 });
 
 test("nothing writes the coin balance directly except coinsStore and the one-time legacy import", () => {

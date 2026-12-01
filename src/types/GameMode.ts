@@ -20,6 +20,8 @@ export type Screen =
   | { name: "play"; challengeId: string; from?: Screen }
   | { name: "friendChallengeIntro"; challengeId: string }
   | { name: "shapeChallenge" }
+  /** 0.61.0 Classic Runs - its own screen (and web address /play/runs), next to Classic. */
+  | { name: "classicRuns" }
   | { name: "settings" }
   | { name: "shop"; from: Screen; highlightPenColorId?: PenColorId; highlightPenSkinId?: PenSkinId }
   | { name: "achievements"; from: Screen }

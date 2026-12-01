@@ -46,6 +46,7 @@ import {
 import { getInterstitialControllerDebugInfo } from "./interstitialController";
 import { installInkTrialConfigObserver } from "./inkTrialConfig";
 import { installCoinOfferConfigObserver } from "./coinOfferConfig";
+import { installRunsConfigObserver } from "./runsConfig";
 import { installRetentionConfigObserver } from "./retentionConfig";
 import { isQaBuild } from "../analyticsIdentity";
 
@@ -95,6 +96,7 @@ export async function initializeNativeAds(): Promise<void> {
   installInkTrialConfigObserver();
   // 0.59.0: the coin-offer flags (Classic x3 A/B, Category Unlock Now) ride it too, as `coin`. Absent = OFF.
   installCoinOfferConfigObserver();
+  installRunsConfigObserver();
   // 0.60.0: the streak-reminder switch rides it too, as `retention`. Absent = OFF. Observed before consent is known:
   // it requests no ad.
   installRetentionConfigObserver();

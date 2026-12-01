@@ -114,6 +114,8 @@ export const COIN_SINKS = [
   "special_retry",
   /** 0.59.0: a Streak Save bought in the streak view. Appended - list positions never move. */
   "streak_save",
+  /** 0.61.0: a Classic Runs Continue paid with coins (150 / 300 / 500). */
+  "run_continue",
 ] as const;
 export type CoinSink = (typeof COIN_SINKS)[number];
 
@@ -137,6 +139,8 @@ export const COIN_SOURCES = [
   "daily_streak",
   /** 0.59.0: Category "Unlock Now" - the exact shortfall a rewarded ad pays, spent on the unlock at once. */
   "ad_topup",
+  /** 0.61.0: a Classic Runs milestone (cumulative run hits), reported on that round's game_completed. */
+  "run_milestone",
 ] as const;
 export type CoinSource = (typeof COIN_SOURCES)[number];
 

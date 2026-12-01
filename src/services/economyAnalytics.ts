@@ -59,6 +59,8 @@ export const COIN_SOURCE_REPORTING: Record<CoinSource, "game_completed" | "rewar
   daily_streak: "coin_earned",
   // Spent on the category unlock in the same tick; the rewarded funnel (placement category_unlock_topup) carries it.
   ad_topup: "reward_ad_completed",
+  // 0.61.0: paid in the Run round that reaches the milestone, so that round's game_completed (coinsEarned) carries it.
+  run_milestone: "game_completed",
 };
 
 /** Every coin SINK is a coin_spent; the two progression unlocks also emit a progression_milestone. */
@@ -68,6 +70,7 @@ export const COIN_SINK_REPORTING: Record<CoinSink, "coin_spent" | "coin_spent+pr
   mega_card_album: "coin_spent",
   mega_card_shop: "coin_spent",
   pen_color: "coin_spent",
+  run_continue: "coin_spent",
   pen_skin: "coin_spent",
   chest_key: "coin_spent",
   special_retry: "coin_spent",

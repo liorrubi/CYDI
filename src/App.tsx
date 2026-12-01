@@ -56,7 +56,7 @@ function SiteChunkFallback() {
   return <div style={{ minHeight: "100dvh", background: "#14151f" }} aria-busy="true" />;
 }
 import { toAchievements, toChallengesHub, toDailyChallenge, toFriendChallengeIntro, toHome, toPassPlay,
-  toPlayTogether, toPlayTogetherJoin, toSeoLanding, toShapeChallenge, toSharedArtistResult, toSharedResult,
+  toPlayTogether, toPlayTogetherJoin, toSeoLanding, toShapeChallenge, toClassicRuns, toSharedArtistResult, toSharedResult,
   toSiteHome } from "./app/routes";
 import { JOIN_LINK_PATH_PATTERN, resolveIncomingAppLinkId, resolveIncomingJoinCode, SHORT_LINK_PATH_PATTERN } from "./app/appLinks";
 import { trackEvent } from "./services/analytics";
@@ -92,7 +92,8 @@ import { getShapeById } from "./content/contentRepository";
 import type { Screen } from "./types/GameMode";
 // /play and /play/classic. A module of their own so the Worker's 404 routing
 // (worker/notFound.ts) reads the same two addresses this file serves.
-import { CLASSIC_PATH, PLAY_PATH, isJoinPagePath } from "./app/webPaths";
+import { CLASSIC_PATH, PLAY_PATH, RUNS_PATH, isJoinPagePath } from "./app/webPaths";
+import ClassicRunScreen from "./screens/ClassicRunScreen";
 
 /** Imports a shared challenge idempotently, keeping the recipient's own progress if they've already opened this link before - only `name`/`target` ever sync from the payload, never `createdAt`/`personalBest`/`attempts`. */
 function importSharedChallenge(challenge: DecodedSharedChallenge) {
@@ -141,6 +142,10 @@ function normalizePath(pathname: string): string {
 
 function isPlayPath(pathname: string): boolean {
   return normalizePath(pathname) === PLAY_PATH;
+}
+
+function isRunsPath(pathname: string): boolean {
+  return normalizePath(pathname) === RUNS_PATH;
 }
 
 function isClassicPath(pathname: string): boolean {
@@ -253,6 +258,7 @@ export default function App({ landing }: AppProps) {
     // Classic has its own address; /play and everything else still open the
     // game's menu screen, exactly as before.
     if (!Capacitor.isNativePlatform() && isClassicPath(location.pathname)) return toShapeChallenge();
+    if (!Capacitor.isNativePlatform() && isRunsPath(location.pathname)) return toClassicRuns();
     return { name: "home" };
   });
   const [showAchievementsTutorial, setShowAchievementsTutorial] = useState(() => shouldShowAchievementsTutorial());
@@ -327,7 +333,7 @@ export default function App({ landing }: AppProps) {
      * move the address off /play/classic, or a reload would drop the player
      * back into Classic from the menu they just navigated to.
      */
-    if (next.name === "home" && !Capacitor.isNativePlatform() && isClassicPath(location.pathname)) {
+    if (next.name === "home" && !Capacitor.isNativePlatform() && (isClassicPath(location.pathname) || isRunsPath(location.pathname))) {
       enterGame(toHome(), PLAY_PATH);
       return;
     }
@@ -344,6 +350,11 @@ export default function App({ landing }: AppProps) {
      */
     if (next.name === "shapeChallenge" && !Capacitor.isNativePlatform() && !isClassicPath(location.pathname)) {
       enterGame(next, CLASSIC_PATH);
+      return;
+    }
+    // 0.61.0: the same screen/URL agreement for Classic Runs (/play/runs).
+    if (next.name === "classicRuns" && !Capacitor.isNativePlatform() && !isRunsPath(location.pathname)) {
+      enterGame(next, RUNS_PATH);
       return;
     }
     landingShapeRef.current = undefined;
@@ -407,6 +418,8 @@ export default function App({ landing }: AppProps) {
         setScreen(toSiteHome());
       } else if (isClassicPath(path)) {
         setScreen(toShapeChallenge());
+      } else if (isRunsPath(path)) {
+        setScreen(toClassicRuns());
       } else if (isPlayPath(path)) {
         setScreen(toHome());
       } else if (isJoinPagePath(path)) {
@@ -743,6 +756,8 @@ export default function App({ landing }: AppProps) {
             return <ShapeChallengeScreen onNavigate={navigate} initialShape={landingShapeRef.current} />;
           case "dailyChallenge":
             return <DailyChallengeScreen onNavigate={navigate} />;
+          case "classicRuns":
+            return <ClassicRunScreen onNavigate={navigate} />;
           case "dailyChallengeHistory":
             return <DailyChallengeHistoryScreen onNavigate={navigate} />;
           case "dailyChallengeReplay":

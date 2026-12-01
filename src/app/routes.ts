@@ -52,6 +52,10 @@ export function toShapeChallenge(): Screen {
   return { name: "shapeChallenge" };
 }
 
+export function toClassicRuns(): Screen {
+  return { name: "classicRuns" };
+}
+
 export function toSettings(): Screen {
   return { name: "settings" };
 }

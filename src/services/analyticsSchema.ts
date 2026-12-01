@@ -96,7 +96,12 @@ export type GameType =
    */
   | "seoPractice"
   /** Play Together, the live multiplayer mode. Its own funnel, so multiplayer usage never skews the single-player numbers. */
-  | "playTogether";
+  | "playTogether"
+  /**
+   * 0.61.0 Classic Runs: one Run ROUND (each round is a game_started / game_completed pair, like a Classic game).
+   * Its own game type so Runs never blur the Classic baseline; interstitial-eligible exactly like Classic.
+   */
+  | "classicRun";
 
 export type CategoryOrCustom = CategoryId | "custom";
 
@@ -697,6 +702,7 @@ const GAME_TYPES: GameType[] = [
   "customChallenge",
   "seoPractice",
   "playTogether",
+  "classicRun",
 ];
 const PRODUCT_TYPES = ["penColor", "penSkin", "chestKey", "megaCard"] as const;
 const MEGA_RARITIES = ["rare", "epic", "legendary"] as const;
@@ -1269,7 +1275,8 @@ function validateGameCompleted(p: unknown): ValidationResult<"game_completed"> {
   const base = validateGameCompletedCoins(withoutNext);
   if (!base.valid) return base;
   if (!hasNext) return base;
-  if (p.gameType !== "shapeChallenge" || !isOneOf(NEXT_GAME_OUTCOMES, nextOutcome)) return { valid: false };
+  // 0.61.0: Run rounds are interstitial-eligible like Classic games, so they may carry the next-game context too.
+  if ((p.gameType !== "shapeChallenge" && p.gameType !== "classicRun") || !isOneOf(NEXT_GAME_OUTCOMES, nextOutcome)) return { valid: false };
   if ("ifxCell" in p && !isOneOf(INTERSTITIAL_CELL_IDS, ifxCell)) return { valid: false };
   return { valid: true, params: { ...base.params, nextOutcome, ...("ifxCell" in p ? { ifxCell: ifxCell as InterstitialCellId } : {}) } };
 }

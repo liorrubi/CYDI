@@ -32,6 +32,10 @@ export const REWARDED_AD_PLACEMENTS = [
   "category_unlock_topup",
   /** 0.59.0 Rewarded Streak Rescue: one ad keeps a 3+ day Daily streak that restarted after exactly one missed day. Coin unit, no coins. */
   "streak_rescue",
+  /** 0.61.0 Classic Runs: Continue after running out of hearts (+2 hearts, up to 3 per run). Run unit. */
+  "run_continue",
+  /** 0.61.0 Classic Runs: the end-of-run x3 on milestone coins (+max 150). Run unit. */
+  "run_multiplier",
 ] as const;
 
 export type RewardedAdPlacement = (typeof REWARDED_AD_PLACEMENTS)[number];
@@ -41,10 +45,13 @@ export type RewardedAdPlacement = (typeof REWARDED_AD_PLACEMENTS)[number];
  * Ink Trial offers (their own unit, so AdMob reports Coin and Ink apart); "coin" = every other placement, on the
  * long-standing production rewarded unit (unchanged ID, so its history continues).
  */
-export type RewardedUnit = "coin" | "ink";
+export type RewardedUnit = "coin" | "ink" | "run";
 const INK_UNIT_PLACEMENTS: readonly RewardedAdPlacement[] = ["shape_challenge_ink_trial", "play_together_ink_trial", "two_players_ink_trial"];
+/** 0.61.0: Classic Runs serve from their own unit ("CYDI Rewarded - Run"), so AdMob reports Run revenue apart. */
+const RUN_UNIT_PLACEMENTS: readonly RewardedAdPlacement[] = ["run_continue", "run_multiplier"];
 
 export function rewardedUnitFor(placement: RewardedAdPlacement): RewardedUnit {
+  if (RUN_UNIT_PLACEMENTS.includes(placement)) return "run";
   return INK_UNIT_PLACEMENTS.includes(placement) ? "ink" : "coin";
 }
 

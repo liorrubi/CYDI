@@ -55,6 +55,8 @@ test("every gameplay mode resets scroll at round/turn start", () => {
     ["screens/SpecialChallengeScreen.tsx", /useRoundStartScroll\(phase === "intro" \|\| phase === "preview"/],
     ["screens/MegaChallengeScreen.tsx", /useRoundStartScroll\(phase === "preview"/],
     ["screens/DailyChallengeScreen.tsx", /useRoundStartScroll\(phase === "preview"/],
+    // 0.61.0 Classic Runs: every round's peek, keyed per run round.
+    ["screens/ClassicRunScreen.tsx", /useRoundStartScroll\(phase === "peek" \? `\$\{run\.runId\}-\$\{run\.round\}` : false\)/],
     ["screens/ArtistPackScreen.tsx", /useRoundStartScroll\(phase === "preview"/],
     ["screens/PlayChallengeScreen.tsx", /useRoundStartScroll\(phase === "preview" \|\| phase === "drawing"/],
     ["components/passplay/PassPlayGame.tsx", /useRoundStartScroll\(phase === "HANDOFF" \|\| phase === "COUNTDOWN" \? turnKey/],

@@ -387,7 +387,7 @@ function HealProgress({ streak, full }: { streak: number; full: boolean }) {
       <span className="rn-charge-bar" aria-hidden="true">
         {Array.from({ length: HEAL_EVERY }, (_, i) => <span key={i} className={i < streak ? "on" : ""} />)}
       </span>
-      <span className="rn-charge-label">{full ? "Hearts full" : <>{left} in a row <HeartIcon className="rn-charge-heart" /></>}</span>
+      <span className="rn-charge-label">{full ? "Hearts full" : <>{left} more <HeartIcon className="rn-charge-heart" /></>}</span>
     </div>
   );
 }

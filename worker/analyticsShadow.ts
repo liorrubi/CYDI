@@ -215,7 +215,8 @@ function modeFor(eventName: string, params: Record<string, unknown>): string {
   if (eventName.startsWith("pp_")) return "twoPlayers";
   if (eventName === "game_mode_selected") return str(params.mode);
   if (eventName.startsWith("social_")) return str(params.source);
-  if (FUNNEL.has(eventName)) return params.gameType === "playTogether" ? "multiplayer" : "classic";
+  // 0.61.0: Classic Run rounds get their own mode slot ("run"), so Classic rows stay a clean, comparable series.
+  if (FUNNEL.has(eventName)) return params.gameType === "playTogether" ? "multiplayer" : params.gameType === "classicRun" ? "run" : "classic";
   if (eventName.startsWith("shape_") || eventName.startsWith("interstitial_") || eventName === "session_summary") return "classic";
   return "";
 }

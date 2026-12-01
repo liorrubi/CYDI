@@ -275,3 +275,18 @@ test("Backup & Transfer: an active run, its bests, owed credits, balance and ach
   assert.deepEqual(importSaveCode(legacyCode), { ok: true });
   assert.equal(S.getRunsSave().run, null);
 });
+
+test("caps: x3 at most 5 a day (each capped at +150), separate from the 600 milestone cap", () => {
+  reset();
+  const granted: number[] = [];
+  for (let k = 0; k < 6; k++) {
+    S.startNewRun();
+    for (let i = 1; i <= 5; i++) { play(95, undefined, "bonus"); nextRound(); }
+    S.endActiveRun();
+    assert.equal(S.canOfferMultiplier(), k < 5, `run ${k + 1}: offer shown only while under the daily cap`);
+    granted.push(S.grantMultiplier());
+  }
+  assert.deepEqual(granted, [30, 30, 30, 30, 30, 0], "15 milestone coins x3 = +30, five times, then nothing");
+  assert.equal(S.getRunsSave().today.multipliers, 5);
+  assert.equal(S.getRunsSave().today.milestoneCoins, 90, "x3 bonuses never count toward the 600 milestone cap");
+});

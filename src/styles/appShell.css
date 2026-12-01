@@ -2250,3 +2250,51 @@
   line-height: 1;
   color: #e0466b;
 }
+
+
+/* 0.61.0 Home: the modes in two labelled groups, two equal tiles a row ("1 Player": Classic + Classic Run). */
+.app-shell .app-modes-grouped {
+  gap: var(--space-3);
+}
+.app-shell .app-mode-group-label {
+  margin: 0 0 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.app-shell .app-mode-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+.app-shell .app-mode.app-mode-tile {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1fr;
+  justify-items: start;
+  align-items: start;
+  gap: 6px;
+  min-height: 0;
+  padding: var(--space-3);
+  border-left-width: 1px;
+  border-top: 4px solid var(--app-accent, var(--color-primary));
+}
+.app-shell .app-mode-tile .app-mode-art {
+  width: 44px;
+  height: 44px;
+}
+.app-shell .app-mode-tile .app-mode-go {
+  display: none;
+}
+.app-shell .app-mode-tile .app-mode-name {
+  font-size: 1.05rem;
+}
+.app-shell .app-mode-tile .app-mode-sub {
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+.app-shell .app-mode-tile.app-mode-classic,
+.app-shell .app-mode-tile.app-mode-runs {
+  min-height: 132px;
+}

@@ -110,7 +110,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
     {
       id: "classic",
       name: "Classic",
-      sub: "Solo · the core CYDI challenge",
+      sub: "Shape by shape · stars & coins",
       go: () => handleSelect(toShapeChallenge()),
     },
     // 0.61.0 Classic Runs: a separate, prominent entry right under Classic (Classic itself is unchanged). Not a
@@ -118,7 +118,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
     {
       id: "runs",
       name: "Classic Run",
-      sub: hasActiveRun(runsSave) ? `Resume · ${runsSave.run!.hits} hits so far` : "Endless · how many can you remember?",
+      sub: hasActiveRun(runsSave) ? `Resume · ${runsSave.run!.hits} hits so far` : "Survival · hearts & milestones",
       go: () => handleSelect(toClassicRuns()),
     },
     { id: "passPlay", name: "2 Players", sub: "Two players · one device", go: () => handleMode("passPlay") },
@@ -203,7 +203,7 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
       />
       {/* The tab strip stays on the web, where the 5b hub sits under it. On
           Android the mode cards below replace it outright. */}
-      {onWeb && <HomeModeTabs active={null} onSelect={handleMode} />}
+      {onWeb && <HomeModeTabs active={null} onSelect={handleMode} onRuns={() => handleSelect(toClassicRuns())} />}
       {/* 0.59.0 Drawing Streak: one indicator for every mode (a synchronous save read - Home still paints in one pass). */}
       <StreakStrip />
       {/* 0.60.0: one-time opt-in streak reminder (Android, remote switch ON, after the first completed streak day). */}
@@ -228,13 +228,21 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
       )}
       {!onWeb && (
       <>
-      {/* The three modes, first and largest. */}
-      <div className="app-modes">
-        {MODES.map((mode) => (
+      {/* The modes, first and largest - 0.61.0: in two groups, "1 Player" (Classic + Classic Run, equal) and "With
+          friends" (2 Players + Multiplayer), two tiles a row so all four fit on a phone without scrolling. */}
+      <div className="app-modes app-modes-grouped">
+        {[
+          { label: "1 Player", ids: ["classic", "runs"] },
+          { label: "With friends", ids: ["passPlay", "multiplayer"] },
+        ].map((group) => (
+        <div key={group.label} className="app-mode-group" role="group" aria-label={group.label}>
+        <p className="app-mode-group-label">{group.label}</p>
+        <div className="app-mode-grid">
+        {MODES.filter((mode) => group.ids.includes(mode.id)).map((mode) => (
           <button
             type="button"
             key={mode.id}
-            className={`app-mode app-mode-${mode.id}`}
+            className={`app-mode app-mode-tile app-mode-${mode.id}`}
             onClick={mode.go}
           >
             <span className="app-mode-art" aria-hidden="true">
@@ -253,6 +261,9 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
               &rsaquo;
             </span>
           </button>
+        ))}
+        </div>
+        </div>
         ))}
       </div>
 

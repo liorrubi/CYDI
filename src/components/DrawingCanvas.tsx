@@ -233,10 +233,25 @@ const DrawingCanvas = forwardRef<DrawingCanvasHandle, DrawingCanvasProps>(functi
       typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches ? PEN_TOUCH_LIFT : 0;
   }, []);
 
+  /**
+   * Canvas (backing-store) units -> the CSS pixels the pen and sparkles are positioned in. 1 whenever the canvas is
+   * shown at its native 320px (every existing mode); a canvas shown larger (0.61.0 Classic Run on desktop) or smaller
+   * would otherwise put the pen at 1/scale of the real contact point and partly outside the canvas.
+   */
+  function cssScale(): number {
+    const canvas = canvasRef.current;
+    if (!canvas || !canvas.width) return 1;
+    const width = canvas.getBoundingClientRect().width;
+    return width > 0 ? width / canvas.width : 1;
+  }
+
   /** Moves the cosmetic pen so its nib points just off the contact point. `animate=false` snaps instantly (used on pointer-down so it doesn't slide in from the corner). */
-  function movePen(x: number, y: number, animate: boolean) {
+  function movePen(canvasX: number, canvasY: number, animate: boolean) {
     const pen = penRef.current;
     if (!pen) return;
+    const scale = cssScale();
+    const x = canvasX * scale;
+    const y = canvasY * scale;
     const left = x - PEN_TIP_X - PEN_GAP;
     const top = y - PEN_TIP_Y - PEN_GAP - touchLiftRef.current;
     if (!animate) {
@@ -259,9 +274,12 @@ const DrawingCanvas = forwardRef<DrawingCanvasHandle, DrawingCanvasProps>(functi
   }
 
   /** Drops one glitter particle near (x, y). It pops in, then hands off into its own randomly-timed infinite twinkle loop — it stays on screen and keeps catching the light rather than freezing solid. */
-  function spawnSparkle(x: number, y: number) {
+  function spawnSparkle(canvasX: number, canvasY: number) {
     const layer = sparkleLayerRef.current;
     if (!layer || layer.childElementCount >= SPARKLE_MAX_ALIVE) return;
+    const scale = cssScale();
+    const x = canvasX * scale;
+    const y = canvasY * scale;
     const sparkle = document.createElement("span");
     sparkle.className = "sparkle";
     const size = 6 + Math.random() * 7;

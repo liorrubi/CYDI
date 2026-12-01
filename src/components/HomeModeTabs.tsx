@@ -24,6 +24,8 @@ type HomeModeTabsProps = {
    */
   active: HomeMode | null;
   onSelect: (mode: HomeMode) => void;
+  /** 0.61.0: Classic Run's tab, right after Classic (web). Not a HomeMode, so game_mode_selected is unchanged. */
+  onRuns?: () => void;
 };
 
 /**
@@ -36,12 +38,26 @@ type HomeModeTabsProps = {
  * is also the only reason Classic is a button at all (tapping it from Home is a
  * no-op, and it stays tappable so the group never looks broken).
  */
-export default function HomeModeTabs({ active, onSelect }: HomeModeTabsProps) {
+export default function HomeModeTabs({ active, onSelect, onRuns }: HomeModeTabsProps) {
   return (
     <nav className="home-mode-tabs" aria-label="Game modes">
-      {HOME_MODES.map((mode) => {
+      {HOME_MODES.flatMap((mode) => {
         const isActive = mode === active;
-        return (
+        const runTab =
+          mode === "classic" && onRuns ? (
+            <button
+              key="runs"
+              type="button"
+              className="home-mode-tab home-mode-tab-runs"
+              onClick={() => {
+                playSelectSound();
+                onRuns();
+              }}
+            >
+              Run
+            </button>
+          ) : null;
+        return [
           <button
             key={mode}
             type="button"
@@ -54,8 +70,9 @@ export default function HomeModeTabs({ active, onSelect }: HomeModeTabsProps) {
             }}
           >
             {LABELS[mode]}
-          </button>
-        );
+          </button>,
+          runTab,
+        ];
       })}
     </nav>
   );

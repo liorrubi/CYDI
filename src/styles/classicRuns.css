@@ -155,9 +155,6 @@
   .runs-stage { width: auto; }
   .runs-canvas { width: clamp(320px, calc(100vh - 260px), 640px); max-width: none; }
   .runs-canvas .drawing-canvas-shell { max-width: none; }
-  /* The cosmetic pen glyph positions in 320-unit canvas coordinates; on a larger canvas it would drift, so it is hidden
-     on desktop (scoring is size-invariant: input is mapped through canvas.width / rect.width). */
-  .runs-canvas .drawing-pen { display: none; }
   .runs-side { width: 300px; background: var(--color-card); border: 1px solid var(--color-border); border-radius: 16px; padding: 18px; }
   .runs-actions { grid-template-columns: 1fr; }
   .runs-coach-slot.top { display: none; }

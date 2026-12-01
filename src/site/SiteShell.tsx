@@ -34,7 +34,7 @@ import "../styles/site.css";
  * web-only and never reach the APK - and the site no longer contacts Google to
  * render text. See the licence note at the top of src/styles/site.css.
  */
-export type SiteNavKey = "classic" | "passPlay" | "multiplayer" | null;
+export type SiteNavKey = "classic" | "runs" | "passPlay" | "multiplayer" | null;
 
 type SiteShellProps = {
   children: ReactNode;
@@ -45,13 +45,15 @@ type SiteShellProps = {
    * both land on /play/classic, one as navigation and one as the primary action.
    */
   onPlay: () => void;
+  /** 0.61.0: starts Classic Run in-app (the Run nav item); without it the item is a plain link to /play/runs. */
+  onPlayRuns?: () => void;
   /** Rendered at the right of the nav on the home page only. */
   navExtra?: ReactNode;
   /** Optional right-hand meta line in the footer (e.g. the catalog count). */
   footerMeta?: ReactNode;
 };
 
-export default function SiteShell({ children, active = null, onPlay, navExtra, footerMeta }: SiteShellProps) {
+export default function SiteShell({ children, active = null, onPlay, onPlayRuns, navExtra, footerMeta }: SiteShellProps) {
   useCrawlableBlockTakeover();
 
   return (
@@ -79,7 +81,8 @@ export default function SiteShell({ children, active = null, onPlay, navExtra, f
              * rather than reloading the page; the other two are separate
              * documents and navigate normally.
              */
-            const sameApp = item.mode === "classic";
+            const sameApp = item.mode === "classic" || (item.mode === "runs" && onPlayRuns !== undefined);
+            const start = item.mode === "runs" && onPlayRuns ? onPlayRuns : onPlay;
             return (
               <a
                 key={item.href}
@@ -97,7 +100,7 @@ export default function SiteShell({ children, active = null, onPlay, navExtra, f
                     ? (event) => {
                         if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
                         event.preventDefault();
-                        onPlay();
+                        start();
                       }
                     : undefined
                 }

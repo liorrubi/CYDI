@@ -2659,3 +2659,161 @@
 .site-main:focus {
   outline: none;
 }
+
+
+/* ---------------------------------------------------------------- 0.61.0 Classic Run on the landing page -- */
+/* Hero: Run's own CTA, as large as Classic's but in the Run colour, so the two solo modes read as equals. */
+.site-cta-run {
+  background: #e0466b;
+  color: #fff;
+}
+.site-cta-run:hover {
+  background: #c93a5d;
+}
+.site-cta-run-heart {
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* "Three ways to play": the 1 Player group is the wider first column and holds Classic + Classic Run. */
+.site-modes {
+  grid-template-columns: 1.75fr 1fr 1fr;
+}
+.site-mode-solo {
+  cursor: default;
+}
+.site-mode-solo:hover {
+  transform: none;
+}
+.site-solo-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.site-solo-option {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--site-hairline);
+  background: var(--site-chip);
+  color: inherit;
+  text-decoration: none;
+  transition: transform 160ms ease, border-color 160ms ease;
+}
+.site-solo-option:hover {
+  transform: translateY(-2px);
+  border-color: var(--site-cta);
+}
+.site-solo-option:focus-visible {
+  outline: 3px solid var(--site-cta);
+  outline-offset: 2px;
+}
+.site-solo-runs:hover {
+  border-color: #e0466b;
+}
+.site-solo-art {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 120px;
+}
+.site-solo-art > * {
+  max-height: 120px;
+}
+.site-solo-name {
+  font-size: 19px;
+  font-weight: 800;
+}
+.site-solo-kicker {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--site-cta);
+}
+.site-solo-runs .site-solo-kicker {
+  color: #e0466b;
+}
+.site-solo-cta {
+  margin-top: auto;
+  padding-top: 6px;
+  font-weight: 800;
+  color: var(--site-cta);
+}
+.site-solo-cta-run {
+  color: #e0466b;
+}
+.site-run-preview {
+  width: 150px;
+  height: 112px;
+}
+.site-run-heart {
+  fill: #e0466b;
+}
+.site-run-heart-empty {
+  fill: none;
+  stroke: currentColor;
+  stroke-opacity: 0.35;
+  stroke-width: 1.6;
+  stroke-dasharray: 3 2.5;
+}
+.site-run-hits {
+  font: 800 20px var(--site-font, system-ui, sans-serif);
+  fill: currentColor;
+}
+.site-run-track {
+  fill: currentColor;
+  fill-opacity: 0.15;
+}
+.site-run-fill {
+  fill: #f5b400;
+}
+@media (max-width: 1100px) {
+  .site-modes {
+    grid-template-columns: 1fr 1fr;
+  }
+  .site-mode-solo {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 640px) {
+  .site-modes {
+    grid-template-columns: 1fr;
+  }
+  .site-solo-options {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .site-solo-option {
+    padding: 10px;
+  }
+  .site-solo-art {
+    height: 84px;
+  }
+  .site-solo-art > *,
+  .site-run-preview {
+    max-height: 84px;
+    width: 110px;
+  }
+  .site-solo-option .site-body {
+    font-size: 13px;
+  }
+  .site-hero-actions .site-cta-large {
+    flex: 1 1 auto;
+  }
+}
+
+.site-cta-run {
+  box-shadow: 0 5px 0 #a32d4a;
+}
+.site-cta-run:hover {
+  box-shadow: 0 6px 0 #a32d4a;
+}
+.site-cta-run:active {
+  box-shadow: 0 2px 0 #a32d4a;
+}
+.site-solo-art {
+  overflow: hidden;
+}

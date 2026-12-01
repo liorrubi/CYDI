@@ -72,7 +72,7 @@ import {
   shouldShowAchievementsTutorial,
   shouldShowOnboardingTutorial,
 } from "./services/tutorialStore";
-import { markModeIntroShown, resetModeIntro, shouldShowModeIntro } from "./services/modeIntroStore";
+import { markModeIntroShown, resetModeIntro } from "./services/modeIntroStore";
 import { runNavigationGuard } from "./app/navigationGuard";
 import { ExplicitHomeContext } from "./app/explicitHome";
 import AppSkin from "./app/AppSkin";
@@ -263,7 +263,9 @@ export default function App({ landing }: AppProps) {
   });
   const [showAchievementsTutorial, setShowAchievementsTutorial] = useState(() => shouldShowAchievementsTutorial());
   const [showOnboardingTutorial, setShowOnboardingTutorial] = useState(() => shouldShowOnboardingTutorial());
-  const [showModeIntro, setShowModeIntro] = useState(() => shouldShowModeIntro());
+  // 0.61.0 (owner): the "Choose how to play" card no longer opens by itself on Home - Home shows the modes plainly.
+  // It stays available on request (Instructions -> Start Tutorial), alongside every in-game tutorial.
+  const [showModeIntro, setShowModeIntro] = useState(false);
   /** Transient in-app update notice (Android only); null whenever there is nothing to say. */
   const [updateNotice, setUpdateNotice] = useState<string | null>(null);
   /** Transient notice for a share link that could not be opened. */
@@ -717,6 +719,7 @@ export default function App({ landing }: AppProps) {
                   onPlayClassic={() => enterGame(toShapeChallenge(), CLASSIC_PATH)}
                   onOpenGameMenu={() => enterGame(toHome(), PLAY_PATH)}
                   onDailyChallenge={() => enterGame(toDailyChallenge(), PLAY_PATH)}
+                  onPlayRuns={() => enterGame(toClassicRuns(), RUNS_PATH)}
                 />
               </Suspense>
             );

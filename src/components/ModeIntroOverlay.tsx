@@ -11,7 +11,8 @@ type ModeIntroOverlayProps = {
 };
 
 const MODES = [
-  { icon: "🎯", name: "Classic", blurb: "the original CYDI challenges" },
+  { icon: "🎯", name: "Classic", blurb: "1 player · work through the shapes one by one" },
+  { icon: "♥", name: "Classic Run", blurb: "1 player · endless survival with hearts and milestones" },
   { icon: "📱", name: "2 Players", blurb: "take turns on one device" },
   { icon: "🌍", name: "Multiplayer", blurb: "play together on separate devices" },
 ];
@@ -71,7 +72,7 @@ export default function ModeIntroOverlay({ onDismiss }: ModeIntroOverlayProps) {
           ))}
         </ul>
 
-        <p className="mp-hint mode-intro-hint">Switch any time from the tabs at the top.</p>
+        <p className="mp-hint mode-intro-hint">Pick any of them from Home, any time.</p>
 
         <button type="button" className="btn btn-primary onboarding-next" onClick={dismiss}>
           Got it!

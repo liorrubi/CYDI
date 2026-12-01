@@ -194,7 +194,7 @@ export default function GameHub({
       <header className="site-hub-intro">
         {/* h2, not h1: the page's single h1 is the app header's title, and the
             hub renders inside that chrome. */}
-        <h2 className="site-hub-title">More ways to play</h2>
+        <h2 className="site-hub-title">Choose how to play</h2>
         <p className="site-hub-sub">Everything in CYDI, in one place</p>
       </header>
 
@@ -207,31 +207,43 @@ export default function GameHub({
         </div>
 
         <div className="site-hub-playrow">
-          <div className="site-hub-card site-hub-classic">
-            {classicArt && (
-              <span className="site-hub-art site-hub-art-lg">
-                <SiteShape shape={classicArt} size={120} strokeWidth={5} variant="site-shape-ink" />
-              </span>
-            )}
-            <div className="site-hub-cardbody">
-              <span className="site-hub-eyebrow site-hub-eyebrow-classic">Solo · the main game</span>
-              <h3 className="site-hub-cardtitle">Shape Challenge</h3>
-              <p className="site-hub-cardtext">
-                A shape appears, disappears, and you draw it from memory. Earns coins as you go.
-              </p>
-              <button type="button" className="site-hub-cta site-hub-cta-primary" onClick={onPlayClassic}>
-                Play Classic
-              </button>
-            </div>
-          </div>
+          {/* 0.61.0: the two solo modes, equal and side by side inside one "1 Player" group. */}
+          <div className="site-hub-solo" role="group" aria-label="1 Player">
+            <span className="site-hub-sologroup">1 Player</span>
+            <div className="site-hub-solorow">
+              <div className="site-hub-card site-hub-classic">
+                {classicArt && (
+                  <span className="site-hub-art site-hub-art-lg">
+                    <SiteShape shape={classicArt} size={120} strokeWidth={5} variant="site-shape-ink" />
+                  </span>
+                )}
+                <div className="site-hub-cardbody">
+                  <span className="site-hub-eyebrow site-hub-eyebrow-classic">Shape by shape</span>
+                  <h3 className="site-hub-cardtitle">Classic</h3>
+                  <p className="site-hub-cardtext">
+                    Work through the shape map one shape at a time, unlock the next and earn stars and coins.
+                  </p>
+                  <button type="button" className="site-hub-cta site-hub-cta-primary" onClick={onPlayClassic}>
+                    Play Classic
+                  </button>
+                </div>
+              </div>
 
-          <div className="site-hub-card site-hub-runs">
-            <span className="site-hub-eyebrow site-hub-eyebrow-classic">Solo · new</span>
-            <h3 className="site-hub-cardtitle">Classic Run</h3>
-            <p className="site-hub-cardtext">Endless shapes, three hearts. How many can you draw from memory in a row?</p>
-            <button type="button" className="site-hub-cta site-hub-cta-primary" onClick={onPlayRuns}>
-              Start a run
-            </button>
+              <div className="site-hub-card site-hub-runs">
+                <span className="site-hub-art site-hub-art-lg site-hub-runart" aria-hidden="true">
+                  <span className="site-hub-runhearts">♥♥♥<span>♡♡</span></span>
+                  <span className="site-hub-runbar"><span /></span>
+                </span>
+                <div className="site-hub-cardbody">
+                  <span className="site-hub-eyebrow site-hub-eyebrow-run">Survival</span>
+                  <h3 className="site-hub-cardtitle">Classic Run</h3>
+                  <p className="site-hub-cardtext">Endless shapes that get harder. Three hearts, coin milestones, beat your best.</p>
+                  <button type="button" className="site-hub-cta site-hub-cta-primary site-hub-cta-run" onClick={onPlayRuns}>
+                    Play Run
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div className="site-hub-card site-hub-daily">

@@ -793,3 +793,122 @@
     display: none;
   }
 }
+
+
+/* ------------------------------------------------------ 0.61.0 1 Player group: Classic + Classic Run, equal */
+.site-game .site-hub-playrow {
+  grid-template-columns: 1.6fr 0.5fr;
+}
+.site-game .site-hub-solo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.site-game .site-hub-sologroup {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.site-game .site-hub-solorow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  flex: 1;
+}
+.site-game .site-hub-solorow .site-hub-card {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+}
+.site-game .site-hub-runs {
+  border-color: rgba(224, 70, 107, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(224, 70, 107, 0.18);
+}
+.site-game .site-hub-eyebrow-run {
+  color: #ff7a98;
+}
+.site-game .site-hub-cta-run {
+  background: #e0466b;
+  color: #fff;
+}
+.site-game .site-hub-runart {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  aspect-ratio: 1 / 1;
+}
+.site-game .site-hub-runhearts {
+  color: #e0466b;
+  font-size: 1.35rem;
+  letter-spacing: 2px;
+}
+.site-game .site-hub-runhearts span {
+  color: var(--color-text-muted);
+}
+.site-game .site-hub-runbar {
+  width: 70%;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(127, 127, 160, 0.25);
+  overflow: hidden;
+}
+.site-game .site-hub-runbar span {
+  display: block;
+  width: 60%;
+  height: 100%;
+  background: #f5b400;
+}
+@media (max-width: 1100px) {
+  .site-game .site-hub-solorow .site-hub-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+@media (max-width: 860px) {
+  .site-game .site-hub-playrow {
+    grid-template-columns: 1fr;
+  }
+  /* Mobile: Classic and Run stay side by side as two compact, equal tiles - both visible without scrolling. */
+  .site-game .site-hub-solorow {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+  }
+  .site-game .site-hub-solorow .site-hub-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--space-3);
+    gap: var(--space-2);
+  }
+  .site-game .site-hub-runs .site-hub-cardtext {
+    display: none;
+  }
+  .site-game .site-hub-runs .site-hub-eyebrow {
+    display: none;
+  }
+  .site-game .site-hub-solorow .site-hub-art-lg {
+    width: 56px;
+  }
+}
+
+.site-game .site-hub-cta-run {
+  box-shadow: 0 4px 0 #a32d4a;
+}
+@media (max-width: 860px) {
+  .site-game .site-hub-solorow .site-hub-cta {
+    margin-left: 0;
+    align-self: stretch;
+  }
+  .site-game .site-hub-runhearts {
+    font-size: 0.72rem;
+    letter-spacing: 0;
+  }
+  .site-game .site-hub-solorow .site-hub-runart {
+    gap: 5px;
+    overflow: hidden;
+  }
+}

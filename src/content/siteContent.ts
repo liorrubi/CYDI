@@ -134,10 +134,35 @@ export const SITE_MODES: SiteMode[] = [
  */
 export const DRAWING_CHALLENGES_HREF = "/drawing-challenges";
 
-export const SITE_NAV: { href: string; label: string; mode: SiteMode["id"] }[] = [
+export const SITE_NAV: { href: string; label: string; mode: SiteMode["id"] | "runs" }[] = [
   { href: "/play/classic", label: "Classic", mode: "classic" },
+  // 0.61.0: Classic Run, the second solo mode, sits right after Classic.
+  { href: "/play/runs", label: "Run", mode: "runs" },
   { href: "/2-player-drawing-game-one-phone", label: "2 Players", mode: "passPlay" },
   { href: "/multiplayer-drawing-game", label: "Multiplayer", mode: "multiplayer" },
+];
+
+/**
+ * 0.61.0: the two ways to play ALONE, shown together inside the "1 Player" group (the first of the three groups -
+ * SITE_MODES keeps exactly three ids). Classic = progression, shape by shape; Classic Run = endless survival.
+ */
+export const SITE_SOLO_MODES: { id: "classic" | "runs"; name: string; kicker: string; description: string; meta: string; cta: string }[] = [
+  {
+    id: "classic",
+    name: "Classic",
+    kicker: "Shape by shape",
+    description: "Work through the shape map one shape at a time. Complete each one to open the next, and earn up to five stars.",
+    meta: "Progression · stars & coins",
+    cta: "Play Classic",
+  },
+  {
+    id: "runs",
+    name: "Classic Run",
+    kicker: "Survival",
+    description: "One endless run that keeps getting harder. Three hearts, coin milestones as you go - how far can you get?",
+    meta: "Hearts · milestones · personal best",
+    cta: "Play Run",
+  },
 ];
 
 /** The multiplayer fact table from 3a's mode-presentation panel. */

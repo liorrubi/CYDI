@@ -34,6 +34,7 @@ import RotatingHeroShape, { useHeroShapes } from "./RotatingHeroShape";
 import type { HeroPhase } from "./HeroDrawing";
 import { runtimeCatalogCounts } from "./siteShapes";
 import ModePreview from "./ModePreview";
+import SiteShape from "./SiteShape";
 import type { ShapeDefinition } from "../content/contentRepository";
 import { getCoins } from "../services/coinsStore";
 import { getStreakView } from "../services/drawingStreakStore";
@@ -46,6 +47,7 @@ import {
   PLAYER_RANGE,
   ROUND_OPTIONS_TEXT,
   SITE_MODES,
+  SITE_SOLO_MODES,
   SITE_NAV,
   type SiteMode,
 } from "../content/siteContent";
@@ -68,6 +70,8 @@ type SiteHomeProps = {
   onOpenGameMenu: () => void;
   /** Opens the existing Daily Challenge flow from the teaser. */
   onDailyChallenge: () => void;
+  /** 0.61.0: straight into Classic Run (/play/runs). */
+  onPlayRuns: () => void;
 };
 
 /** An illustrative room code, shown as one box per character of the real length. */
@@ -75,11 +79,26 @@ const SAMPLE_ROOM_CODE = "K7R2Q9";
 
 /** Each mode's canonical URL, taken from the nav so the two cannot diverge. */
 const MODE_HREF = Object.fromEntries(SITE_NAV.map((item) => [item.mode, item.href])) as Record<
-  SiteMode["id"],
+  SiteMode["id"] | "runs",
   string
 >;
 
-export default function SiteHome({ onPlayClassic, onOpenGameMenu, onDailyChallenge }: SiteHomeProps) {
+/** Classic Run's own small visual: the hearts and the gold milestone bar the player meets in a run. */
+function RunPreview() {
+  const heart = "M12 21s-7.5-4.6-10-9.2C.3 8.6 2 4.5 5.8 4c2.3-.3 4.2 1 6.2 3.3C14 5 15.9 3.7 18.2 4 22 4.5 23.7 8.6 22 11.8 19.5 16.4 12 21 12 21z";
+  return (
+    <svg className="site-run-preview" viewBox="0 0 160 120" aria-hidden="true">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <path key={i} d={heart} transform={`translate(${14 + i * 27} 22) scale(1.05)`} className={i < 3 ? "site-run-heart" : "site-run-heart-empty"} />
+      ))}
+      <text x="80" y="76" textAnchor="middle" className="site-run-hits">12 hits</text>
+      <rect x="22" y="90" width="116" height="9" rx="4.5" className="site-run-track" />
+      <rect x="22" y="90" width="70" height="9" rx="4.5" className="site-run-fill" />
+    </svg>
+  );
+}
+
+export default function SiteHome({ onPlayClassic, onOpenGameMenu, onDailyChallenge, onPlayRuns }: SiteHomeProps) {
   // The real balance, never a mocked one - and hidden entirely for a visitor who
   // has not earned any yet, so a first-time viewer is not shown a zero.
   const [coins] = useState(() => getCoins());
@@ -104,6 +123,7 @@ export default function SiteHome({ onPlayClassic, onOpenGameMenu, onDailyChallen
   return (
     <SiteShell
       onPlay={onPlayClassic}
+      onPlayRuns={onPlayRuns}
       footerMeta={`${counts.shapes} shapes · ${counts.categories} categories`}
       navExtra={
         <>
@@ -148,8 +168,13 @@ export default function SiteHome({ onPlayClassic, onOpenGameMenu, onDailyChallen
                 accuracy to the percent.
               </p>
               <div className="site-hero-actions">
+                {/* 0.61.0: the two solo modes side by side - Classic (progression) and Run (survival) - same
+                    destinations as before for Classic (/play/classic), and /play/runs for Run. */}
                 <button type="button" className="site-cta site-cta-large" onClick={onPlayClassic}>
-                  Play in browser
+                  Play Classic
+                </button>
+                <button type="button" className="site-cta site-cta-large site-cta-run" onClick={onPlayRuns}>
+                  <span className="site-cta-run-heart" aria-hidden="true">♥</span> Play Run
                 </button>
                 <a className="site-cta-ghost" href={MODE_HREF.multiplayer}>
                   Join a room
@@ -218,6 +243,42 @@ export default function SiteHome({ onPlayClassic, onOpenGameMenu, onDailyChallen
           </div>
           <div className="site-modes">
             {SITE_MODES.map((mode) => {
+              // 0.61.0: the first group is "1 Player" and holds BOTH solo modes, each with its own visual,
+              // description and play button - still three groups, never four unrelated cards.
+              if (mode.id === "classic") {
+                return (
+                  <div key="solo" className="site-mode site-mode-classic site-mode-solo" role="group" aria-labelledby="site-mode-solo-name">
+                    <span className="site-mode-title">
+                      <span className="site-mode-name" id="site-mode-solo-name">1 Player</span>
+                      <span className="site-mode-kicker">On your own, two ways</span>
+                    </span>
+                    <div className="site-solo-options">
+                      {SITE_SOLO_MODES.map((solo) => (
+                        <a
+                          key={solo.id}
+                          className={`site-solo-option site-solo-${solo.id}`}
+                          href={MODE_HREF[solo.id]}
+                          onClick={(event) => {
+                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                            event.preventDefault();
+                            if (solo.id === "runs") onPlayRuns();
+                            else onPlayClassic();
+                          }}
+                        >
+                          <span className="site-solo-art" aria-hidden="true">
+                            {solo.id === "runs" ? <RunPreview /> : artShape && <SiteShape shape={artShape} size={104} strokeWidth={5} variant="site-shape-ink" />}
+                          </span>
+                          <span className="site-solo-name">{solo.name}</span>
+                          <span className="site-solo-kicker">{solo.kicker}</span>
+                          <span className="site-body">{solo.description}</span>
+                          <span className="site-mode-meta">{solo.meta}</span>
+                          <span className={`site-solo-cta${solo.id === "runs" ? " site-solo-cta-run" : ""}`}>{solo.cta} →</span>
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
               const target = MODE_HREF[mode.id];
               // The whole card is the link, so any part of it is clickable and
               // it is reachable and operable from the keyboard for free.
@@ -228,15 +289,6 @@ export default function SiteHome({ onPlayClassic, onOpenGameMenu, onDailyChallen
                   key={mode.id}
                   className={`site-mode site-mode-${mode.id}`}
                   href={target}
-                  onClick={
-                    mode.id === "classic"
-                      ? (event) => {
-                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-                          event.preventDefault();
-                          onPlayClassic();
-                        }
-                      : undefined
-                  }
                 >
                   <span className="site-mode-art" aria-hidden="true">
                     {artShape && <ModePreview mode={mode.id} shape={artShape} />}

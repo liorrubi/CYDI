@@ -197,7 +197,9 @@ test("analytics: every Run event the store sends is valid for the shared schema 
 });
 
 test("analytics (Phase 3): run_ended once per run with its counts; x3 is coin_earned run_multiplier; rounds carry roundIndex", async () => {
-  await new Promise((r) => setTimeout(r, 20)); // earlier synchronous tests leave coin_earned batches pending: flush them first
+  // Earlier tests send identical rows: wait out the analytics 2 s duplicate guard (and let their pending coin_earned
+  // batches flush) so this test sees exactly its own events.
+  await new Promise((r) => setTimeout(r, 2100));
   reset();
   addCoins(1000, "achievement");
   store.delete("cydi.interstitial.v1");
@@ -226,8 +228,7 @@ test("analytics (Phase 3): run_ended once per run with its counts; x3 is coin_ea
   for (let i = 0; i < 40 && !sent.some((e) => e.name === "coin_earned" && e.params.coinSource === "run_multiplier"); i++) await new Promise((r) => setTimeout(r, 5));
   assert.ok(sent.some((e) => e.name === "coin_earned" && e.params.coinSource === "run_multiplier" && e.params.amount === 30), "x3 reported apart from Classic's ad_multiplier");
   const idx = sent.filter((e) => e.name === "game_completed").map((e) => e.params.roundIndex);
-  // (an identical row from the previous test may be dropped by the 2 s duplicate guard, so check the sequence, not its start)
-  assert.ok(idx.length >= rounds - 1 && idx.every((n, i) => i === 0 || n === (idx[i - 1] as number) + 1) && idx[idx.length - 1] === rounds, JSON.stringify(idx));
+  assert.deepEqual(idx, Array.from({ length: rounds }, (_, i) => i + 1), "each round's number in its run");
   for (const e of sent) assert.equal(validateEventParams(e.name as never, e.params).valid, true, `${e.name} ${JSON.stringify(e.params)}`);
   assert.equal(store.get("cydi.interstitial.v1"), undefined, "a Run never writes Classic's interstitial state");
 });

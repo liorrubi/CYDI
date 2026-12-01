@@ -149,7 +149,7 @@
 import { canonicalEventName, normalizeCountry } from "./analyticsDO";
 import { AD_LATENCY_BUCKETS, AD_LOAD_SOURCES, REWARDED_TAP_STATES, enumPosition } from "../src/services/ads/adDiagnostics";
 import { INTERSTITIAL_CELL_IDS } from "../src/services/ads/interstitialConfigSchema";
-import { INK_TRIAL_INKS, normalizeAnalyticsPlatform, normalizeAppVersion, normalizeAppVersionCode } from "../src/services/analyticsSchema";
+import { INK_TRIAL_INKS, normalizeAnalyticsPlatform, normalizeAppVersion, normalizeAppVersionCode, type AnalyticsEventName } from "../src/services/analyticsSchema";
 import { checkedEnvelopes, parseIngest, type CheckedEnvelope, type ParsedIngest } from "./analyticsIngest";
 import { normalizeAttribution } from "../src/services/analyticsAttribution";
 import { normalizeAnalyticsAudience } from "../src/services/analyticsUsage";
@@ -224,7 +224,7 @@ function modeFor(eventName: string, params: Record<string, unknown>): string {
  * 0.58.0: a Shop purchase of a Trial ink keeps WHICH ink it was - its canonical pen-colour id from the closed
  * INK_TRIAL_INKS set (never the free-text `tier` of any other product), so the ink is not read back from the price.
  */
-function trialInkPurchased(eventName: string, params: Record<string, unknown>): string | undefined {
+function trialInkPurchased(eventName: AnalyticsEventName, params: Record<string, unknown>): string | undefined {
   if (canonicalEventName(eventName) !== "shop_purchase_with_coins" || params.productType !== "penColor") return undefined;
   return (INK_TRIAL_INKS as readonly unknown[]).includes(params.tier) ? (params.tier as string) : undefined;
 }

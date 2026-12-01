@@ -3,8 +3,9 @@
 // coins, and an id already there is never paid again, whoever asks.
 
 import { computeAchievementStats, findNewlyUnlockedAchievements, STREAK_ACHIEVEMENT_IDS, type Achievement } from "../app/achievements";
-import { getUnlockedAchievementIds, markAchievementUnlocked } from "./achievementsStore";
-import { addCoins, addCoinsPending } from "./coinsStore";
+import { getUnlockedAchievementIds } from "./achievementsStore";
+import { creditAtomically } from "./coinsStore";
+import type { SaveData } from "./saveData";
 import { unlockCardsForAchievements } from "./megaChallengeStore";
 import { getProgress, type ShapeChallengeProgress } from "./shapeChallengeProgress";
 
@@ -18,12 +19,17 @@ export function bankNewAchievements(
 ): Achievement[] {
   const stats = computeAchievementStats(progress);
   const newlyUnlocked = findNewlyUnlockedAchievements(stats, getUnlockedAchievementIds()).filter(opts.only ?? (() => true));
-  for (const achievement of newlyUnlocked) {
-    markAchievementUnlocked(achievement.id);
-    if (opts.pending) addCoinsPending(achievement.coinReward, "achievement");
-    else addCoins(achievement.coinReward, "achievement");
-  }
-  return newlyUnlocked;
+  // 0.61.0: the id and its coins are written together (creditAtomically): a kill can neither lose nor double the reward.
+  return newlyUnlocked.filter((achievement) => creditAtomically(claimAchievement(achievement), "achievement", { pending: opts.pending }) > 0);
+}
+
+/** Records the achievement as unlocked inside the write and returns its coins - 0 when it was already recorded. */
+function claimAchievement(achievement: Achievement): (data: SaveData) => number {
+  return (data) => {
+    if (data.progress.achievements.includes(achievement.id)) return 0;
+    data.progress.achievements = [...data.progress.achievements, achievement.id];
+    return achievement.coinReward;
+  };
 }
 
 /** What a Drawing Streak day (or Rescue) paid besides the streak itself - listed on the same celebration. */

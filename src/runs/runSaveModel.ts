@@ -31,7 +31,14 @@ export type ClassicRunsSave = {
   tutorial: { introSeen: boolean; skipped: boolean; seen: RunTutorialStep[] };
   /** achievements unlocked (and already paid) during runs whose "tap to collect" banner was not shown yet */
   bannerQueue: string[];
+  /**
+   * Coins a committed round earned but not credited yet. Written in the SAME save write as the round's commit marker,
+   * then each one is credited and removed in ONE write (coinsStore.creditAtomically) - so a kill at any moment can
+   * neither lose a reward (it is credited on the next open) nor pay it twice.
+   */
+  pendingCredits: RunPendingCredit[];
 };
+export type RunPendingCredit = { id: string; source: "shape_stars" | "run_milestone"; amount: number };
 
 const emptyLifetime = (): RunLifetime => ({ runsFinished: 0, totalHits: 0, bestRun: 0, bestCleanRun: 0, bestInARow: 0, reachedFiveHearts: false, tier5Hits: 0, bestAfterContinue: 0 });
 
@@ -57,6 +64,9 @@ export function normalizeRunsSave(raw: unknown): ClassicRunsSave {
     lifetime: lt,
     tutorial: { introSeen: r.tutorial?.introSeen === true, skipped: r.tutorial?.skipped === true, seen: Array.isArray(r.tutorial?.seen) ? r.tutorial!.seen : [] },
     bannerQueue: Array.isArray(r.bannerQueue) ? r.bannerQueue.filter((x) => typeof x === "string") : [],
+    pendingCredits: Array.isArray(r.pendingCredits)
+      ? r.pendingCredits.filter((c) => c && typeof c.id === "string" && (c.source === "shape_stars" || c.source === "run_milestone") && typeof c.amount === "number" && c.amount > 0)
+      : [],
   };
 }
 

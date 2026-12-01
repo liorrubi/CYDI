@@ -205,3 +205,73 @@ test("save: the classicRuns block is optional and normalizes (older saves, parti
   assert.equal(s.best, 0);
   assert.deepEqual(s.bannerQueue, []);
 });
+
+test("crash safety: coins a committed round owes survive a kill before crediting, and are credited exactly once", () => {
+  reset();
+  S.startNewRun();
+  for (let i = 1; i <= 4; i++) { play(95, undefined, "bonus"); nextRound(); }
+  const coins = getCoins();
+  // A kill right after the round's commit write: the owed credit is in the save, the coins are not.
+  const s = S.getRunsSave();
+  S._writeRunsSaveForTests({ ...s, pendingCredits: [{ id: "crash:5:milestone", source: "run_milestone", amount: 15 }] });
+  assert.equal(getCoins(), coins, "not credited yet");
+  assert.equal(S.settleRunCredits(), 15, "recovered on the next open");
+  assert.equal(getCoins(), coins + 15);
+  assert.equal(S.settleRunCredits(), 0, "and never again");
+  assert.deepEqual(S.getRunsSave().pendingCredits, []);
+});
+
+test("crash safety: the coin Continue and the x3 are single writes (state and coins together)", () => {
+  reset();
+  addCoins(500, "achievement");
+  S.startNewRun();
+  while (S.getRunsSave().run!.hearts > 0) { play(10, undefined, "bonus"); nextRound(); }
+  S.resolveOutOfHearts();
+  const before = getCoins();
+  const save = getSaveData();
+  assert.equal(S.grantContinue(0, true), true);
+  const after = getSaveData();
+  assert.equal(after.progress.coins, before - 150);
+  assert.equal(after.progress.classicRuns!.run!.continuesUsed, 1, "the Continue is in the same saved object as the coins");
+  assert.notEqual(save, after);
+  addCoins(0, "achievement");
+  // not enough coins: nothing is applied
+  replaceSaveData({ ...getSaveData(), progress: { ...getSaveData().progress, coins: 10 } });
+  while (S.getRunsSave().run!.hearts > 0) { play(10, undefined, "bonus"); nextRound(); }
+  S.resolveOutOfHearts();
+  assert.equal(S.grantContinue(1, true), false);
+  assert.equal(S.getRunsSave().run!.continuesUsed, 1);
+  assert.equal(getCoins(), 10);
+});
+
+test("achievements: the id and its coins are one write - re-banking pays nothing", async () => {
+  reset();
+  const { bankNewAchievements } = await import("../services/achievementRewards.ts");
+  S.startNewRun();
+  play(10, undefined, "bonus");
+  S.endActiveRun(); // pays First Run
+  const coins = getCoins();
+  assert.deepEqual(bankNewAchievements().map((a) => a.id), [], "already recorded with its coins");
+  assert.equal(getCoins(), coins);
+});
+
+test("Backup & Transfer: an active run, its bests, owed credits, balance and achievements survive export -> import", async () => {
+  reset();
+  const { exportSaveCode, importSaveCode } = await import("../services/saveTransfer.ts");
+  S.startNewRun();
+  for (let i = 1; i <= 6; i++) { play(95, undefined, "bonus"); nextRound(); }
+  const code = exportSaveCode();
+  const snapshot = JSON.stringify(getSaveData().progress);
+  replaceSaveData(createDefaultSaveData());
+  assert.equal(S.getRunsSave().run, null);
+  assert.deepEqual(importSaveCode(code), { ok: true });
+  assert.equal(JSON.stringify(getSaveData().progress), snapshot);
+  const s = S.getRunsSave();
+  assert.equal(s.run!.hits, 6);
+  assert.ok(s.run!.pending, "the pending round resumes after a transfer");
+  // and a pre-0.61 backup (no classicRuns block) still imports
+  const old = createDefaultSaveData();
+  const legacyCode = Buffer.from(JSON.stringify(old), "utf8").toString("base64");
+  assert.deepEqual(importSaveCode(legacyCode), { ok: true });
+  assert.equal(S.getRunsSave().run, null);
+});

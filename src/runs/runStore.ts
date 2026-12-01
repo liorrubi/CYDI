@@ -12,7 +12,8 @@
 import { getAllShapes, getCategories, getShapesForCategory } from "../content/contentRepository";
 import { trackEvent } from "../services/analytics";
 import { withGameCoins } from "../services/economyAnalytics";
-import { addCoins, getCoins, spendCoins } from "../services/coinsStore";
+import { creditAtomically, spendAtomically } from "../services/coinsStore";
+import type { SaveData } from "../services/saveData";
 import { getSaveData, updateSaveData } from "../services/saveStore";
 import { getCategoryCompletedCount, getCompletedShapeIds, getFrontierIndex, getProgress, markShapeCompleted, normalizeProgress } from "../services/shapeChallengeProgress";
 import { getUnlockedCategoryIds, nextCategoryUnlockPrice } from "../services/categoryUnlockStore";
@@ -21,7 +22,7 @@ import { recordStreakActivity } from "../services/drawingStreakStore";
 import { recordSuccessfulDrawing } from "../services/successfulDrawingsStore";
 import { beginInterstitialResultCycle, recordInterstitialGameCompleted, recordInterstitialGameStarted, takeNextGameContext } from "../services/ads/interstitialController";
 import type { CategoryId } from "../engine/shapeLibrary";
-import { normalizeRunsSave, type ClassicRunsSave, type RunLifetime, type RunTutorialStep } from "./runSaveModel";
+import { normalizeRunsSave, type ClassicRunsSave, type RunLifetime, type RunPendingCredit, type RunTutorialStep } from "./runSaveModel";
 export type { ClassicRunsSave, RunLifetime, RunTutorialStep } from "./runSaveModel";
 import {
   CLASSIC_COMPLETE_SCORE, MAX_HEARTS, MULTIPLIER, advance, applyContinue, canContinue, commitRound, continuePrice, multiplierBonus, newRun, pickRound,
@@ -137,10 +138,14 @@ export function commitScoredRound(score: number, attempt: LastResult["attempt"])
   const pendTier = before.run.pending.tier;
   const newBest = !before.run.pbCelebrated && before.best >= 3 && r.hits === before.best + 1;
 
+  const credits: RunPendingCredit[] = [];
+  if (res.classic && res.classic.coins > 0) credits.push({ id: `${r.runId}:${r.round}:stars`, source: "shape_stars", amount: res.classic.coins });
+  if (res.milestoneCoins > 0) credits.push({ id: `${r.runId}:${r.round}:milestone`, source: "run_milestone", amount: res.milestoneCoins });
   const mutate = (s: ClassicRunsSave): ClassicRunsSave => {
     const lt = s.lifetime;
     return {
       ...s,
+      pendingCredits: [...s.pendingCredits, ...credits],
       recent: [...s.recent, res.record.shapeId].slice(-80),
       today: { ...s.today, milestoneCoins: s.today.milestoneCoins + res.milestoneCoins },
       lifetime: {
@@ -163,7 +168,7 @@ export function commitScoredRound(score: number, attempt: LastResult["attempt"])
       },
     };
   };
-  // ONE write: the commit marker, the run/lifetime/day counters AND the Collection change (completion / new best).
+  // ONE write: the commit marker, the run/lifetime/day counters, the coins owed (pendingCredits) AND the Collection change.
   let saved = before;
   updateSaveData((data) => {
     const cur = normalizeRunsSave(data.progress.classicRuns);
@@ -180,9 +185,8 @@ export function commitScoredRound(score: number, attempt: LastResult["attempt"])
   });
   if (saved === before) return setRunUi("result");
 
-  // Coins only after the commit marker is saved.
-  if (res.classic && res.classic.coins > 0) addCoins(res.classic.coins, "shape_stars");
-  if (res.milestoneCoins > 0) addCoins(res.milestoneCoins, "run_milestone");
+  // Each owed amount is credited and cleared in one write (a kill before this line is recovered by settleRunCredits).
+  settleRunCredits();
   if (score >= CLASSIC_COMPLETE_SCORE) recordSuccessfulDrawing();
   // Every scored Run round is one of today's Drawing Streak drawings; the key makes a resumed round count once.
   recordStreakActivity("classic", { key: `run:${r.runId}:${r.round}` });
@@ -199,6 +203,26 @@ export function commitScoredRound(score: number, attempt: LastResult["attempt"])
   return unlocked.length
     ? writeRuns((s) => (s.run?.lastResult ? { ...s, bannerQueue: [...s.bannerQueue, ...unlocked], run: { ...s.run, lastResult: { ...s.run.lastResult, achievements: unlocked } } } : s))
     : saved;
+}
+
+/** Removes one owed credit inside the write and returns its coins (0 when it was already credited). */
+function claimRunCredit(id: string): (data: SaveData) => number {
+  return (data) => {
+    const s = normalizeRunsSave(data.progress.classicRuns);
+    const c = s.pendingCredits.find((x) => x.id === id);
+    if (!c) return 0;
+    data.progress.classicRuns = { ...s, pendingCredits: s.pendingCredits.filter((x) => x.id !== id) };
+    return c.amount;
+  };
+}
+
+/** Credits every coin a committed round still owes - after each commit, and on every open (crash recovery). */
+export function settleRunCredits(): number {
+  let total = 0;
+  for (const c of getRunsSave().pendingCredits) {
+    total += c.source === "shape_stars" ? creditAtomically(claimRunCredit(c.id), "shape_stars") : creditAtomically(claimRunCredit(c.id), "run_milestone");
+  }
+  return total;
 }
 
 export function markResultFxPlayed(round: number): void {
@@ -218,21 +242,34 @@ export function resolveOutOfHearts(): { ended: string[] | null; save: ClassicRun
 export function grantContinue(expectedUsed: number, viaCoins: boolean): boolean {
   const s = getRunsSave();
   if (!s.run || !canContinue(s.run) || s.run.continuesUsed !== expectedUsed) return false;
-  const price = continuePrice(s.run);
-  if (viaCoins && getCoins() < price) return false;
-  writeRuns((cur) => (cur.run ? withNextRound(cur, applyContinue(cur.run)) : cur)); // state first...
-  if (viaCoins) spendCoins(price, "run_continue"); // ...then the coins (a kill in between favours the player)
+  // Coins: the Continue and its price are ONE write (spendAtomically) - never a free or a double-charged Continue.
+  if (viaCoins) return spendAtomically(claimContinue(expectedUsed), "run_continue") > 0;
+  writeRuns((cur) => (cur.run && canContinue(cur.run) && cur.run.continuesUsed === expectedUsed ? withNextRound(cur, applyContinue(cur.run)) : cur));
   return true;
+}
+
+/** Applies the Continue inside the write and returns its price (0 = not allowed any more: double tap, already used). */
+function claimContinue(expectedUsed: number): (data: SaveData) => number {
+  return (data) => {
+    const cur = normalizeRunsSave(data.progress.classicRuns);
+    if (!cur.run || !canContinue(cur.run) || cur.run.continuesUsed !== expectedUsed) return 0;
+    data.progress.classicRuns = withNextRound(cur, applyContinue(cur.run));
+    return continuePrice(cur.run);
+  };
 }
 
 /** ×3 granted (ad watched). Marks the run first, then credits the capped bonus once. Returns the coins credited. */
 export function grantMultiplier(): number {
-  const s = getRunsSave();
-  if (!s.run) return 0;
-  const bonus = multiplierBonus(s.run);
-  if (bonus <= 0 || s.today.multipliers >= MULTIPLIER.dailyCap) return 0;
-  writeRuns((cur) => (cur.run ? { ...cur, run: { ...cur.run, multiplierClaimed: true, multiplierBonus: bonus }, today: { ...cur.today, multipliers: cur.today.multipliers + 1 } } : cur));
-  addCoins(bonus, "ad_multiplier");
+  return creditAtomically(claimMultiplier, "ad_multiplier");
+}
+
+/** Marks the ×3 as claimed (run + today's count) inside the write and returns the capped bonus (0 = not eligible). */
+function claimMultiplier(data: SaveData): number {
+  const cur = normalizeRunsSave(data.progress.classicRuns);
+  if (!cur.run) return 0;
+  const bonus = multiplierBonus(cur.run);
+  if (bonus <= 0 || cur.today.multipliers >= MULTIPLIER.dailyCap) return 0;
+  data.progress.classicRuns = { ...cur, run: { ...cur.run, multiplierClaimed: true, multiplierBonus: bonus }, today: { ...cur.today, multipliers: cur.today.multipliers + 1 } };
   return bonus;
 }
 
@@ -249,6 +286,11 @@ export function skipTutorial(): void {
 }
 export function replayTutorial(): void {
   writeRuns((s) => ({ ...s, tutorial: { introSeen: false, skipped: false, seen: [] } }));
+}
+
+/** Tests only: replace the whole Runs block as-is. */
+export function _writeRunsSaveForTests(s: ClassicRunsSave): void {
+  writeRuns(() => s);
 }
 
 /** Tests only: replace the active run as-is. */

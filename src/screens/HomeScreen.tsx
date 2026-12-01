@@ -1,5 +1,5 @@
-import { getRunsSave, hasActiveRun } from "../runs/runStore";
-import { lazy, Suspense, type ReactNode } from "react";
+import { getRunsSave, hasActiveRun, settleRunCredits } from "../runs/runStore";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Capacitor } from "@capacitor/core";
 import AppHeader from "../components/AppHeader";
 import HomeModeTabs, { type HomeMode } from "../components/HomeModeTabs";
@@ -101,7 +101,11 @@ export default function HomeScreen({ onNavigate }: HomeScreenProps) {
    * Copy is one line each, because the whole point is to be understood without
    * reading. Web is untouched: this array is only consumed in the native branch.
    */
-  const runsSave = getRunsSave();
+  // 0.61.0: any Run coins a killed app still owed are credited before Home reads the balance (once per mount).
+  const [runsSave] = useState(() => {
+    settleRunCredits();
+    return getRunsSave();
+  });
   const MODES: { id: HomeMode | "runs"; name: string; sub: string; go: () => void }[] = [
     {
       id: "classic",

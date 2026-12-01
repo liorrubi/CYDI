@@ -1,5 +1,6 @@
 import { playCashRegisterSound, playCoinsSound } from "../engine/soundEngine";
 import { getSaveData, updateSaveData } from "./saveStore";
+import type { SaveData } from "./saveData";
 import type { CoinSink, CoinSource } from "./economyBuckets";
 import { onCoinsEarned, onCoinsSpent, type CoinEarnedDetail } from "./economyAnalytics";
 
@@ -73,6 +74,55 @@ export function spendCoins(amount: number, sink: CoinSink): number {
   playCashRegisterSound();
   window.dispatchEvent(new Event(COINS_UPDATED_EVENT));
   return next;
+}
+
+/**
+ * 0.61.0: a reward that must be paid EXACTLY once, even if the app is killed at any moment. `claim` runs inside the
+ * save write: it checks and records the reward's own marker in `data` and returns the coins to credit (0 = already
+ * paid / nothing to pay). The marker and the coins land in ONE localStorage write, so there is no instant where one
+ * exists without the other - no lost reward and no double pay. Reported and celebrated exactly like addCoins /
+ * addCoinsPending. Returns the coins actually credited.
+ */
+export function creditAtomically(claim: (data: SaveData) => number, source: CoinSource, opts: { pending?: boolean } = {}): number {
+  let credited = 0;
+  let next = getCoins();
+  updateSaveData((data) => {
+    const amount = Math.max(0, Math.floor(claim(data)));
+    if (amount > 0) {
+      data.progress.coins = data.progress.coins + amount;
+      credited = amount;
+    }
+    next = data.progress.coins;
+  });
+  if (credited > 0) {
+    onCoinsEarned(source, credited, next);
+    if (!opts.pending) scheduleFlush();
+  }
+  return credited;
+}
+
+/**
+ * 0.61.0: the spending twin of creditAtomically - `claim` applies what the coins buy (inside the same write) and returns
+ * the price; it is never applied when the balance is short (the write is discarded). Returns the coins spent (0 = refused).
+ */
+export function spendAtomically(claim: (data: SaveData) => number, sink: CoinSink): number {
+  let spent = 0;
+  let next = getCoins();
+  updateSaveData((data) => {
+    const draft = structuredClone(data);
+    const price = Math.max(0, Math.floor(claim(draft)));
+    if (price <= 0 || draft.progress.coins < price) return;
+    Object.assign(data, draft);
+    data.progress.coins = data.progress.coins - price;
+    spent = price;
+    next = data.progress.coins;
+  });
+  if (spent > 0) {
+    onCoinsSpent(sink, spent, next);
+    playCashRegisterSound();
+    window.dispatchEvent(new Event(COINS_UPDATED_EVENT));
+  }
+  return spent;
 }
 
 export function onCoinsChanged(listener: () => void): () => void {

@@ -38,7 +38,7 @@ import {
 } from "../runs/runEngine";
 import {
   canOfferMultiplier, commitScoredRound, endActiveRun, getRunsSave, grantContinue, grantMultiplier, hasActiveRun, markResultFxPlayed, markTutorialSeen,
-  patchPending, popAchievementBanner, replayTutorial, reportRoundStarted, resolveOutOfHearts, skipTutorial, startNewRun, startNextRound,
+  patchPending, popAchievementBanner, replayTutorial, reportRoundStarted, resolveOutOfHearts, settleRunCredits, skipTutorial, startNewRun, startNextRound,
   type ClassicRunsSave, type RunTutorialStep,
 } from "../runs/runStore";
 import "../styles/classicRuns.css";
@@ -84,7 +84,10 @@ const TUTORIAL_TEXT: Record<RunTutorialStep, string> = {
 type Props = { onNavigate: (screen: Screen) => void };
 
 export default function ClassicRunScreen({ onNavigate }: Props) {
-  const [st, setSt] = useState<ClassicRunsSave>(() => getRunsSave());
+  const [st, setSt] = useState<ClassicRunsSave>(() => {
+    settleRunCredits(); // crash recovery: coins a committed round still owed
+    return getRunsSave();
+  });
   const [view, setView] = useState<"start" | "run">(() => (hasActiveRun() ? "run" : "start"));
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [help, setHelp] = useState(false);

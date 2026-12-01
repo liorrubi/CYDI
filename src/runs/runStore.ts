@@ -251,6 +251,11 @@ export function replayTutorial(): void {
   writeRuns((s) => ({ ...s, tutorial: { introSeen: false, skipped: false, seen: [] } }));
 }
 
+/** Tests only: replace the active run as-is. */
+export function _writeRunForTests(run: RunState): void {
+  writeRuns((s) => ({ ...s, run }));
+}
+
 /** Achievement progress for app/achievements.ts (computeAchievementStats). */
 export function getRunLifetime(): RunLifetime {
   return getRunsSave().lifetime;

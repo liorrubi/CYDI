@@ -34,7 +34,6 @@ import RotatingHeroShape, { useHeroShapes } from "./RotatingHeroShape";
 import type { HeroPhase } from "./HeroDrawing";
 import { runtimeCatalogCounts } from "./siteShapes";
 import ModePreview from "./ModePreview";
-import SiteShape from "./SiteShape";
 import type { ShapeDefinition } from "../content/contentRepository";
 import { getCoins } from "../services/coinsStore";
 import { getStreakView } from "../services/drawingStreakStore";
@@ -83,18 +82,30 @@ const MODE_HREF = Object.fromEntries(SITE_NAV.map((item) => [item.mode, item.hre
   string
 >;
 
-/** Classic Run's own small visual: the hearts and the gold milestone bar the player meets in a run. */
+/**
+ * Classic Run's illustration, drawn in the same ink-on-paper language as the Classic preview beside it: the lives
+ * (three hearts, two still to earn) over the milestone track the run fills toward its next coin flag.
+ */
 function RunPreview() {
   const heart = "M12 21s-7.5-4.6-10-9.2C.3 8.6 2 4.5 5.8 4c2.3-.3 4.2 1 6.2 3.3C14 5 15.9 3.7 18.2 4 22 4.5 23.7 8.6 22 11.8 19.5 16.4 12 21 12 21z";
   return (
-    <svg className="site-run-preview" viewBox="0 0 160 120" aria-hidden="true">
-      {[0, 1, 2, 3, 4].map((i) => (
-        <path key={i} d={heart} transform={`translate(${14 + i * 27} 22) scale(1.05)`} className={i < 3 ? "site-run-heart" : "site-run-heart-empty"} />
-      ))}
-      <text x="80" y="76" textAnchor="middle" className="site-run-hits">12 hits</text>
-      <rect x="22" y="90" width="116" height="9" rx="4.5" className="site-run-track" />
-      <rect x="22" y="90" width="70" height="9" rx="4.5" className="site-run-fill" />
-    </svg>
+    <span className="site-modeart site-modeart-classic site-modeart-run" aria-hidden="true">
+      <svg className="site-run-preview" viewBox="0 0 176 96">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <path key={i} d={heart} transform={`translate(${8 + i * 34} 6) scale(1.3)`} className={i < 3 ? "site-run-heart" : "site-run-heart-empty"} />
+        ))}
+        <line x1="10" y1="72" x2="150" y2="72" className="site-run-rail" />
+        {[0, 1, 2, 3, 4].map((i) => (
+          <circle key={i} cx={14 + i * 30} cy="72" r="7" className={i < 3 ? "site-run-pip" : "site-run-pip-empty"} />
+        ))}
+        <circle cx="160" cy="72" r="11" className="site-run-coin" />
+        <text x="160" y="76.5" textAnchor="middle" className="site-run-coin-mark">+</text>
+      </svg>
+      <span className="site-modeart-result">
+        <span className="site-modeart-label">This run</span>
+        <strong className="site-modeart-score">13 hits</strong>
+      </span>
+    </span>
   );
 }
 
@@ -248,34 +259,40 @@ export default function SiteHome({ onPlayClassic, onOpenGameMenu, onDailyChallen
               if (mode.id === "classic") {
                 return (
                   <div key="solo" className="site-mode site-mode-classic site-mode-solo" role="group" aria-labelledby="site-mode-solo-name">
+                    {/* Same white illustration panels as the two groups beside it, so all art sits on one line. */}
+                    <span className="site-solo-arts" aria-hidden="true">
+                      <span className="site-mode-art site-solo-art-classic">{artShape && <ModePreview mode="classic" shape={artShape} />}</span>
+                      <span className="site-mode-art site-solo-art-runs">
+                        <RunPreview />
+                      </span>
+                    </span>
                     <span className="site-mode-title">
                       <span className="site-mode-name" id="site-mode-solo-name">1 Player</span>
-                      <span className="site-mode-kicker">On your own, two ways</span>
+                      <span className="site-mode-kicker">Two ways on your own</span>
                     </span>
-                    <div className="site-solo-options">
+                    <span className="site-solo-options">
                       {SITE_SOLO_MODES.map((solo) => (
-                        <a
-                          key={solo.id}
-                          className={`site-solo-option site-solo-${solo.id}`}
-                          href={MODE_HREF[solo.id]}
-                          onClick={(event) => {
-                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-                            event.preventDefault();
-                            if (solo.id === "runs") onPlayRuns();
-                            else onPlayClassic();
-                          }}
-                        >
-                          <span className="site-solo-art" aria-hidden="true">
-                            {solo.id === "runs" ? <RunPreview /> : artShape && <SiteShape shape={artShape} size={104} strokeWidth={5} variant="site-shape-ink" />}
+                        <span key={solo.id} className={`site-solo-option site-solo-${solo.id}`}>
+                          <span className="site-solo-head">
+                            <span className="site-solo-name">{solo.name}</span>
+                            <span className="site-solo-kicker">{solo.kicker}</span>
                           </span>
-                          <span className="site-solo-name">{solo.name}</span>
-                          <span className="site-solo-kicker">{solo.kicker}</span>
                           <span className="site-body">{solo.description}</span>
-                          <span className="site-mode-meta">{solo.meta}</span>
-                          <span className={`site-solo-cta${solo.id === "runs" ? " site-solo-cta-run" : ""}`}>{solo.cta} →</span>
-                        </a>
+                          <a
+                            className={`site-cta site-cta-small site-solo-cta${solo.id === "runs" ? " site-cta-run" : ""}`}
+                            href={MODE_HREF[solo.id]}
+                            onClick={(event) => {
+                              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                              event.preventDefault();
+                              if (solo.id === "runs") onPlayRuns();
+                              else onPlayClassic();
+                            }}
+                          >
+                            {solo.cta}
+                          </a>
+                        </span>
                       ))}
-                    </div>
+                    </span>
                   </div>
                 );
               }

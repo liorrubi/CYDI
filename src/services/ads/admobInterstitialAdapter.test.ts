@@ -91,6 +91,7 @@ test("the rewarded adapter is a separate object with its unchanged shape", () =>
     prepareRewardVideoAd: async () => undefined,
     showRewardVideoAd: async () => ({ type: "coins", amount: 1 }),
   });
-  assert.deepEqual(Object.keys(rewarded).sort(), ["initialize", "loadRewarded", "name", "showRewarded"]);
+  // 0.61.0 adds ONE optional, additive member (whenRewardedClosed: has the ad left the screen?); the rest is unchanged.
+  assert.deepEqual(Object.keys(rewarded).sort(), ["initialize", "loadRewarded", "name", "showRewarded", "whenRewardedClosed"]);
   assert.equal(rewarded.name, "admob-capacitor");
 });

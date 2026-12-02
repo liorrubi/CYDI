@@ -151,6 +151,89 @@ test("store: Continue - offered at 0 hearts, max 3, prices 150/300/500, double-t
   assert.ok(sent.some((e) => e.name === "coin_spent" && e.params.coinSink === "run_continue"));
 });
 
+test("store: after a Continue (coins or ad) the SAME missed shape returns with a fresh peek; the miss stays recorded, nothing pays twice", () => {
+  reset();
+  addCoins(1000, "achievement");
+  S.startNewRun();
+  for (let i = 1; i <= 5; i++) { play(95, undefined, "bonus"); nextRound(); } // 5 hits: +15 milestone paid
+  const missAll = (shapeId: string) => {
+    for (let g = 0; g < 10 && S.getRunsSave().run!.hearts > 0; g++) { play(10, shapeId, "bonus", E.tierOf(shapeId)); nextRound(); }
+    assert.equal(S.getRunsSave().run!.hearts, 0);
+  };
+  const checkRetry = (shapeId: string, historyLen: number) => {
+    const r = S.getRunsSave().run!;
+    assert.equal(r.ui, "round");
+    assert.equal(r.pending!.shapeId, shapeId, "the shape that emptied the hearts");
+    assert.equal(r.pending!.type, "bonus");
+    assert.equal(r.pending!.tier, E.tierOf(shapeId), "same difficulty");
+    assert.deepEqual(
+      { peekMs: r.pending!.peekMs, peekShownMs: r.pending!.peekShownMs, peekRunningSince: r.pending!.peekRunningSince, peekDone: r.pending!.peekDone, drawing: r.pending!.drawing },
+      { peekMs: E.peekMsFor(5, false), peekShownMs: 0, peekRunningSince: null, peekDone: false, drawing: null },
+      "a fresh, normal peek and a clean canvas",
+    );
+    assert.equal(r.history.length, historyLen, "the miss stays recorded; nothing added by the Continue");
+    assert.equal(r.history[historyLen - 1].shapeId, shapeId);
+    assert.equal(r.history[historyLen - 1].hit, false);
+    assert.equal(r.round, r.lastCommittedRound + 1, "a new attempt number (commit-once guard)");
+    assert.deepEqual({ hits: r.hits, hearts: r.hearts, inARow: r.inARow, milestonesPaid: r.milestonesPaid, milestoneCoins: r.milestoneCoins }, { hits: 5, hearts: 2, inARow: 0, milestonesPaid: [5], milestoneCoins: 15 });
+  };
+
+  // Coins
+  missAll("star-5");
+  const len1 = S.getRunsSave().run!.history.length;
+  S.resolveOutOfHearts();
+  const coins0 = getCoins();
+  assert.equal(S.grantContinue(0, true), true);
+  assert.equal(getCoins(), coins0 - 150);
+  checkRetry("star-5", len1);
+  // The peek runs, then a duplicate grant (double tap / late callback) changes nothing: no second peek.
+  const r1 = S.getRunsSave().run!;
+  S.patchPending(r1.runId, r1.round, { peekDone: true, peekShownMs: r1.pending!.peekMs });
+  assert.equal(S.grantContinue(0, true), false);
+  assert.equal(S.getRunsSave().run!.pending!.peekDone, true);
+  // The retry can succeed: a hit on the same shape, no milestone paid again, the next round is a normal pick.
+  const before = getCoins();
+  play(95);
+  const after = S.getRunsSave().run!;
+  assert.equal(after.hits, 6);
+  assert.equal(after.history.length, len1 + 1);
+  assert.equal(after.history[len1].shapeId, "star-5");
+  assert.equal(after.history[len1].hit, true);
+  assert.equal(after.justContinued, false);
+  assert.deepEqual(after.milestonesPaid, [5]);
+  assert.equal(getCoins(), before, "a bonus-shape hit between flags pays nothing");
+  S.commitScoredRound(95, attempt);
+  assert.equal(S.getRunsSave().run!.hits, 6, "the retry commits once");
+  nextRound();
+  assert.equal(S.getRunsSave().run!.pending!.peekDone, false);
+
+  // Ad: identical
+  missAll("crescent-moon");
+  const len2 = S.getRunsSave().run!.history.length;
+  S.resolveOutOfHearts();
+  const coins1 = getCoins();
+  assert.equal(S.grantContinue(1, false), true);
+  assert.equal(getCoins(), coins1, "an ad Continue costs no coins");
+  const r2 = S.getRunsSave().run!;
+  assert.equal(r2.pending!.shapeId, "crescent-moon");
+  assert.equal(r2.pending!.peekDone, false);
+  assert.equal(r2.history.length, len2);
+  assert.equal(r2.hits, 6);
+  assert.equal(r2.continuesUsed, 2);
+  assert.equal(r2.continueAds, 1);
+});
+
+test("engine: retryRound only right after a Continue on a recorded miss", () => {
+  const run = E.newRun("t");
+  assert.equal(E.retryRound(run), null, "no history");
+  const missed = { ...run, history: [{ shapeId: "star", type: "bonus" as const, score: 10, hit: false, coins: 0 }], lastCommittedRound: 1 };
+  assert.equal(E.retryRound(missed), null, "not continued");
+  const p = E.retryRound({ ...missed, justContinued: true })!;
+  assert.equal(p.shapeId, "star");
+  assert.equal(p.peekMs, E.peekMsFor(0, true), "the missed round was round 1: its first-round peek length again");
+  assert.equal(E.retryRound({ ...missed, justContinued: true, history: [{ ...missed.history[0], hit: true }] }), null);
+});
+
 test("store: x3 = +2x milestone coins, capped at +150, once per run; not achievements or Classic coins", () => {
   reset();
   S.startNewRun();

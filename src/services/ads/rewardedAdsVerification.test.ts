@@ -648,3 +648,34 @@ test("offer level: one coin grant however the earned double is settled (Continue
   assert.equal(final - base, 70);
   assert.equal(w.count("rewarded_ad_completed"), 1);
 });
+
+// --- (0.61.0) the ad is still on screen after its Reward: whenRewardedClosed waits for Dismissed ---------------
+
+test("(0.61) whenRewardedClosed: immediate with no ad; after a Reward it still waits for Dismissed; failed-to-show releases it", async () => {
+  const fake = realisticPlugin();
+  const adapter = createAdMobAdapter(fake.plugin, { postDismissGraceMs: 20 });
+  let closed = false;
+  await adapter.whenRewardedClosed!().then(() => (closed = true));
+  assert.equal(closed, true, "nothing on screen: resolves at once");
+
+  await fake.plugin.prepareRewardVideoAd({ adId: "u" });
+  await tick(2);
+  const show = adapter.showRewarded();
+  closed = false;
+  void adapter.whenRewardedClosed!().then(() => (closed = true));
+  fake.reward(1);
+  assert.deepEqual(await show, { type: "coins", amount: 1 }, "the show settles on the Reward, as before");
+  await tick(5);
+  assert.equal(closed, false, "the end card is still up: not closed yet");
+  fake.dismiss();
+  await tick(1);
+  assert.equal(closed, true, "Dismissed = the ad left the screen");
+
+  // A show that cannot appear (nothing prepared) never leaves a waiter hanging.
+  const failed = adapter.showRewarded();
+  closed = false;
+  void adapter.whenRewardedClosed!().then(() => (closed = true));
+  await failed.then(() => undefined, () => undefined);
+  await tick(5);
+  assert.equal(closed, true);
+});

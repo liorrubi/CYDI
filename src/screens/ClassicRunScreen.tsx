@@ -33,7 +33,7 @@ import {
   playSuccessSound, playToggleSound, primeAudioContext,
 } from "../engine/soundEngine";
 import { isAndroidApp } from "../services/nativeShare";
-import { preloadRewardedAd, showRewardedAd } from "../services/ads/rewardedAds";
+import { preloadRewardedAd, showRewardedAd, waitForRewardedAdClosed } from "../services/ads/rewardedAds";
 import { runRunInterstitialCheckpoint } from "../services/ads/runInterstitials";
 import { isRunContinueAdOn, isRunMultiplierAdOn } from "../services/ads/runsConfig";
 import { shareRunResult } from "../services/resultShare";
@@ -151,7 +151,7 @@ export default function ClassicRunScreen({ onNavigate }: Props) {
     if (!cur.run) return;
     if (cur.run.status === "out") {
       // Out of hearts: Continue screen (or the summary). Never an interstitial here: Run's own lane (OFF by default)
-      // only ever runs on a "Next round" tap below, and a rewarded Continue goes straight into the next round.
+      // only ever runs on a "Next round" tap below, and a Continue goes straight into a retry of the missed shape.
       refresh(resolveOutOfHearts().save);
       return;
     }
@@ -178,7 +178,13 @@ export default function ClassicRunScreen({ onNavigate }: Props) {
     busyRef.current = true;
     try {
       const result = await showRewardedAd("run_continue");
-      if (result.status === "rewarded" && grantContinue(expected, false)) playRunContinueSound();
+      // The Continue is saved the moment the reward arrives (a kill on the ad's end card keeps it), but the retry round
+      // is shown only once the ad has left the screen: its peek must never run behind the ad.
+      const granted = result.status === "rewarded" && grantContinue(expected, false);
+      if (granted) {
+        await waitForRewardedAdClosed();
+        playRunContinueSound();
+      }
       return result.status;
     } finally {
       busyRef.current = false;
@@ -510,7 +516,7 @@ function RoundScreen({ run, onScored, onEnd, setPeeking }: {
         <div className="rn-phase" aria-live="polite">
           <h2 className="rn-phase-title">{phase === "peek" ? "Memorize" : phase === "draw" ? "Draw it" : "Scoring…"}</h2>
           <p className="rn-phase-hint">
-            {phase === "peek" ? `You have ${(initial.remaining / 1000).toFixed(1)} seconds to look.` : phase === "draw" ? "From memory, as close as you can." : "Comparing your drawing with the shape."}
+            {phase === "peek" ? `${run.justContinued ? "Same shape, one more try. " : ""}You have ${(initial.remaining / 1000).toFixed(1)} seconds to look.` : phase === "draw" ? "From memory, as close as you can." : "Comparing your drawing with the shape."}
           </p>
         </div>
         {initial.resumed && phase === "draw" && <p className="rn-note">Resumed where you left off - same shape, same strokes, no second look.</p>}
@@ -933,7 +939,7 @@ function tourSteps(): { title: string; body: ReactNode; art: ReactNode }[] {
     },
     {
       title: "Out of hearts? Continue",
-      body: <>Continue up to {MAX_CONTINUES} times a run for +{CONTINUE.hearts} hearts: with an ad where available, or with {PRICES} coins from your wallet.</>,
+      body: <>Continue up to {MAX_CONTINUES} times a run for +{CONTINUE.hearts} hearts and another look at the shape you missed: with an ad where available, or with {PRICES} coins from your wallet.</>,
       art: (
         <div className="rn-tour-continue">
           <span className="rn-tour-opt ad"><span><HeartIcon /><HeartIcon /> +{CONTINUE.hearts}</span><small>Ad</small></span>
@@ -991,7 +997,7 @@ function HowToPlay({ onClose, onReplay }: { onClose: () => void; onReplay: () =>
     ["Hits and hearts", <>{HIT_THRESHOLD}% or more is a hit. A miss costs one of your hearts. You start with {START_HEARTS} and can hold {MAX_HEARTS}; {HEAL_EVERY} hits in a row win one back.</>],
     ["Coins on the track", <>Every hit moves you along the track. Gold flags pay +15 at 5 hits, +30 at 10, +45 at 15, +60 at 20, +75 at 25 and +90 at 30, then +{MILESTONE_AFTER_30.coins} every {MILESTONE_AFTER_30.every} hits, up to {DAILY_MILESTONE_CAP} a day. A miss never moves you back.</>],
     ["Harder as you go", <>Shapes get harder as your hits grow. After a miss, the next one is easier. Classic shapes also count on your Classic map.</>],
-    ["Continue", <>Out of hearts? Continue up to {MAX_CONTINUES} times a run for +{CONTINUE.hearts} hearts - with an ad where available, or with {CONTINUE.prices.join(" / ")} coins.</>],
+    ["Continue", <>Out of hearts? Continue up to {MAX_CONTINUES} times a run for +{CONTINUE.hearts} hearts and a retry of the shape you missed - with an ad where available, or with {CONTINUE.prices.join(" / ")} coins.</>],
     ["×3 at the end", <>Where ads are available, one ad triples a run's milestone coins (at most +{MULTIPLIER.maxBonus}).</>],
     ["Your best", <>Your score is your hits. Runs that used a Continue show ↻; your clean best counts only runs without one.</>],
     ["Pause any time", <>Pause keeps your run exactly as it is - same shape, same strokes.</>],

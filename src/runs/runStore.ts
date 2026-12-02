@@ -28,7 +28,7 @@ import type { CategoryId } from "../engine/shapeLibrary";
 import { normalizeRunsSave, type ClassicRunsSave, type RunLifetime, type RunPendingCredit, type RunTutorialStep } from "./runSaveModel";
 export type { ClassicRunsSave, RunLifetime, RunTutorialStep } from "./runSaveModel";
 import {
-  CLASSIC_COMPLETE_SCORE, MAX_HEARTS, MULTIPLIER, advance, applyContinue, canContinue, commitRound, continuePrice, multiplierBonus, newRun, pickRound,
+  CLASSIC_COMPLETE_SCORE, MAX_HEARTS, MULTIPLIER, advance, applyContinue, canContinue, commitRound, continuePrice, multiplierBonus, newRun, pickRound, retryRound,
   type ClassicView, type LastResult, type RunState,
 } from "./runEngine";
 
@@ -72,6 +72,11 @@ export function classicView(): ClassicView {
 function withNextRound(s: ClassicRunsSave, run: RunState): ClassicRunsSave {
   const firstEverRun = s.lifetime.runsFinished === 0 && Object.values(getProgress().bestScores).length === 0;
   return { ...s, run: { ...run, ui: "round", pending: pickRound(run, classicView(), s.recent, firstEverRun) } };
+}
+/** After a Continue (coins or ad, Android or web): retry the shape just missed; a shape gone from the catalog falls back to a new round. */
+function withRetryRound(s: ClassicRunsSave, run: RunState): ClassicRunsSave {
+  const retry = retryRound(run);
+  return retry && getAllShapes().some((x) => x.id === retry.shapeId) ? { ...s, run: { ...run, ui: "round", pending: retry } } : withNextRound(s, run);
 }
 
 /** Ends the active run (if any) and counts it once. Returns the achievements it unlocked (paid, pending reveal). */
@@ -278,7 +283,7 @@ export function grantContinue(expectedUsed: number, viaCoins: boolean): boolean 
   if (viaCoins) return spendAtomically(claimContinue(expectedUsed), "run_continue") > 0;
   writeRuns((cur) =>
     cur.run && canContinue(cur.run) && cur.run.continuesUsed === expectedUsed
-      ? withNextRound(cur, { ...applyContinue(cur.run), continueAds: (cur.run.continueAds ?? 0) + 1 })
+      ? withRetryRound(cur, { ...applyContinue(cur.run), continueAds: (cur.run.continueAds ?? 0) + 1 })
       : cur,
   );
   return true;
@@ -289,7 +294,7 @@ function claimContinue(expectedUsed: number): (data: SaveData) => number {
   return (data) => {
     const cur = normalizeRunsSave(data.progress.classicRuns);
     if (!cur.run || !canContinue(cur.run) || cur.run.continuesUsed !== expectedUsed) return 0;
-    data.progress.classicRuns = withNextRound(cur, applyContinue(cur.run));
+    data.progress.classicRuns = withRetryRound(cur, applyContinue(cur.run));
     return continuePrice(cur.run);
   };
 }

@@ -100,6 +100,16 @@ export function createAdMobAdapter(
   // show (after settlement, after the grace window, before any show) is dropped, and a new
   // show supersedes - and so closes out - an older one.
   let pendingShow: PendingShow | null = null;
+  // 0.61.0: is a rewarded ad on screen (for whenRewardedClosed)? Independent of settlement: a show settles on the
+  // Reward, but the ad stays up until Dismissed - or never appears (FailedToShow / the show call rejecting).
+  let rewardedOnScreen = false;
+  let closeWaiters: (() => void)[] = [];
+  const markRewardedClosed = () => {
+    rewardedOnScreen = false;
+    const waiters = closeWaiters;
+    closeWaiters = [];
+    for (const w of waiters) w();
+  };
 
   // Settle `show` once. A show that is no longer the pending one is stale and changes nothing.
   const settleShow = (show: PendingShow, settle: () => void) => {
@@ -137,6 +147,7 @@ export function createAdMobAdapter(
   // Dismissed: the ad left the screen. With no reward by the end of the grace this is a
   // dismiss, not a failure.
   listen(REWARDED_PLUGIN_EVENTS.dismissed, () => {
+    markRewardedClosed();
     const show = pendingShow;
     if (!show || show.sawDismiss) return;
     show.sawDismiss = true;
@@ -145,6 +156,7 @@ export function createAdMobAdapter(
   });
   // FailedToShow: the ad never appeared. Ignored once a Dismissed has been seen (that show already ended).
   listen(REWARDED_PLUGIN_EVENTS.failedToShow, (info) => {
+    markRewardedClosed();
     const show = pendingShow;
     if (show && !show.sawDismiss) rejectShow(show, info);
   });
@@ -185,6 +197,7 @@ export function createAdMobAdapter(
         if (previous) settleShow(previous, () => previous.resolve(null));
         const show: PendingShow = { settled: false, sawDismiss: false, graceTimer: null, resolve, reject };
         pendingShow = show;
+        rewardedOnScreen = true;
         let call: Promise<{ type?: string; amount?: number } | undefined>;
         try {
           call = admob.showRewardVideoAd();
@@ -196,10 +209,16 @@ export function createAdMobAdapter(
           (item) => settleShow(show, () => show.resolve(toReward(item))),
           // e.g. nothing prepared. Not a failure once the ad was already dismissed.
           (err) => {
-            if (!show.sawDismiss) rejectShow(show, err);
+            if (show.sawDismiss) return;
+            markRewardedClosed(); // it never appeared
+            rejectShow(show, err);
           },
         );
       });
+    },
+
+    whenRewardedClosed(): Promise<void> {
+      return rewardedOnScreen ? new Promise<void>((resolve) => closeWaiters.push(resolve)) : Promise.resolve();
     },
   };
 }

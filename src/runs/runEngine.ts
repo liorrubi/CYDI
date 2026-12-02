@@ -311,6 +311,20 @@ export function applyContinue(run: RunState): RunState {
     ? { ...run, hearts: CONTINUE.hearts, continuesUsed: run.continuesUsed + 1, hitsAtContinue: run.hits, justContinued: true, status: "playing", afterMiss: true, inARow: 0, healStreak: 0, round: run.round + 1, ui: "round" }
     : run;
 }
+/**
+ * The round right after a Continue: the SAME shape the player just missed (the miss that emptied their hearts), with a
+ * fresh, normal-length peek and a clean canvas. Same type and tier as that round, so difficulty does not move; the miss
+ * stays in `history` and `seen`. Its new round number keeps the commit-once guard (`round > lastCommittedRound`).
+ * Call it on the state RETURNED by applyContinue. null = nothing to retry (no recorded miss) - the caller picks a round.
+ */
+export function retryRound(run: RunState): Pending | null {
+  const last = run.history[run.history.length - 1];
+  if (!run.justContinued || !last || last.hit) return null;
+  return {
+    shapeId: last.shapeId, type: last.type, tier: tierOf(last.shapeId),
+    peekMs: peekMsFor(run.hits, run.lastCommittedRound === 1), peekShownMs: 0, peekRunningSince: null, peekDone: false, drawing: null,
+  };
+}
 export const hitsToNextMilestone = (run: RunState) => nextMilestone(run.hits).hits - run.hits;
 
 /** The ×3 bonus (the ADDITIONAL coins): 2 × the run's milestone coins, at most +150. 0 when not eligible. */

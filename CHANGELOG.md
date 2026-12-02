@@ -10,15 +10,16 @@ settings you already have stay exactly as they are.
   5 hits in a row win one back. Gold flags on the run's track pay coins every 5 hits (+15, +30, +45 ... up to 600 a
   day), and a miss never moves you back.
 - **Continue when you run out of hearts:** up to 3 times a run, +2 hearts each, for 150, then 300, then 500 coins.
-  Your wallet balance is always shown during a run.
+  After a Continue you get another look at the shape you just missed and a fresh try at it. Your wallet balance is
+  always shown during a run.
 - **A short visual tutorial** before your first run, which you can skip or replay any time from the "?" button.
 - **13 Run achievements** and Run sharing; Classic shapes you complete or improve during a run count on your
   Classic map too.
 - **Drawing Streak:** the day's coins are now saved together with the day itself, so closing the app at the wrong
   moment can no longer lose a streak reward.
-- **Run has no between-rounds ads.** Optional rewarded options (a Continue, or tripling a run's milestone coins) are
-  prepared in the Android app but stay switched off until they are turned on from the server; until then nothing
-  about ads changes, and Classic's ads work exactly as before.
+- **Run has no between-rounds ads.** In the Android app, where ads are available, two optional rewarded ads can be
+  offered: a Continue (+2 hearts) instead of paying coins, and tripling a run's milestone coins at its end. Both are
+  controlled from the server and can be switched off at any time. Classic's ads work exactly as before.
 - **A few bounded usage numbers for Classic Run (no new identifiers):** each round's number in its run, and once
   per finished run its length, Continues offered and taken (coins or ad), whether the ×3 applied and a range of
   runs played. The privacy policy is updated to say so.

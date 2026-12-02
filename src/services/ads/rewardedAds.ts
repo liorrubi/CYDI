@@ -593,6 +593,24 @@ export function handleRewardedForeground(): void {
   refreshLifecycle();
 }
 
+/**
+ * 0.61.0: resolves once no rewarded ad is on screen. A "rewarded" result can arrive while the ad is still up (the
+ * SDK's Reward fires before its end card is closed), so gameplay that must not run behind the ad (Classic Run's
+ * retry peek after an ad Continue) awaits this first. Immediate without an adapter or without support for it; never
+ * rejects; `maxWaitMs` is a backstop in case the SDK never reports the close.
+ */
+export function waitForRewardedAdClosed(maxWaitMs = 90_000): Promise<void> {
+  const wait = activeAdapter()?.whenRewardedClosed?.();
+  if (!wait) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, maxWaitMs);
+    void wait.then(
+      () => { clearTimeout(timer); resolve(); },
+      () => { clearTimeout(timer); resolve(); },
+    );
+  });
+}
+
 let foregroundHookInstalled = false;
 function installForegroundHook(): void {
   if (foregroundHookInstalled) return;

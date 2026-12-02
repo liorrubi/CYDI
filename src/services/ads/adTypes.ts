@@ -136,4 +136,9 @@ export type AdAdapter = {
    * with a RewardedLoadError) when the ad could not be shown; the service catches.
    */
   showRewarded(): Promise<AdReward | null>;
+  /**
+   * OPTIONAL (0.61.0): resolves once no rewarded ad is on screen (at once when none is). A reward can arrive while
+   * the ad is still showing (its end card), so a screen that must not run behind the ad waits for this. Never rejects.
+   */
+  whenRewardedClosed?(): Promise<void>;
 };

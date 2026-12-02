@@ -40,6 +40,7 @@ export {
   isRewardedUnitConfigured,
   preloadRewardedAd,
   showRewardedAd,
+  waitForRewardedAdClosed,
 } from "./rewardedAds";
 export { createAdMobAdapter } from "./admobAdapter";
 export type { AdMobPluginLike } from "./admobAdapter";
